@@ -59,7 +59,7 @@ class AuditRecord:
         }
 
 
-class ImmutableAuditLog:
+class AppendOnlyAuditLog:
     """
     Append-only action audit log.
 

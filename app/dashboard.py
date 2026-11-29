@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import streamlit as st
 
-from src.action.audit import ImmutableAuditLog, AuditRecord
+from src.action.audit import AppendOnlyAuditLog, AuditRecord
 from src.action.kill_switch_store import build_kill_switch
 from src.feedback.drift_monitor import DriftMonitor
 from src.feedback.lift_calculator import LiftCalculator
@@ -101,9 +101,9 @@ def _build_demo_store(
     return store
 
 
-def _build_demo_audit_log(n: int = 200, seed: int = 42) -> ImmutableAuditLog:
+def _build_demo_audit_log(n: int = 200, seed: int = 42) -> AppendOnlyAuditLog:
     rng = random.Random(seed)
-    log = ImmutableAuditLog()
+    log = AppendOnlyAuditLog()
     actions = ["auto_correct", "flag", "flag", "flag", "pass", "escalate"]
     base_ts = datetime.now(timezone.utc) - timedelta(hours=6)
     for i in range(n):
@@ -138,7 +138,7 @@ def main() -> None:
     _require_auth()
 
     store = _build_demo_store() if DEMO_MODE else AdjudicationOutcomeStore()
-    audit_log = _build_demo_audit_log() if DEMO_MODE else ImmutableAuditLog()
+    audit_log = _build_demo_audit_log() if DEMO_MODE else AppendOnlyAuditLog()
     kill_switch = build_kill_switch()
     lift_calc = LiftCalculator(store)
     drift_monitor = DriftMonitor(store, kill_switch)

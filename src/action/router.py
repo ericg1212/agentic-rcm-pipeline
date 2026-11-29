@@ -38,7 +38,7 @@ from textwrap import dedent
 
 import structlog
 
-from src.action.audit import AuditRecord, ImmutableAuditLog
+from src.action.audit import AuditRecord, AppendOnlyAuditLog
 from src.action.corrections import attempt_modifier_correction
 from src.action.kill_switch import KillSwitch
 from src.config.settings import ActionConfig, PAConfig
@@ -87,17 +87,17 @@ class ActionRouter:
     """
     Routes each scored claim to the appropriate autonomous action.
 
-    Construct once per process. Pass the shared KillSwitch and ImmutableAuditLog
+    Construct once per process. Pass the shared KillSwitch and AppendOnlyAuditLog
     instances from the consumer so state is shared across all claims in a session.
     """
 
     def __init__(
         self,
         kill_switch: KillSwitch | None = None,
-        audit_log: ImmutableAuditLog | None = None,
+        audit_log: AppendOnlyAuditLog | None = None,
     ) -> None:
         self._kill_switch = kill_switch or KillSwitch()
-        self._audit_log = audit_log or ImmutableAuditLog()
+        self._audit_log = audit_log or AppendOnlyAuditLog()
 
     # ------------------------------------------------------------------
     # Public API
@@ -139,7 +139,7 @@ class ActionRouter:
         return self._kill_switch
 
     @property
-    def audit_log(self) -> ImmutableAuditLog:
+    def audit_log(self) -> AppendOnlyAuditLog:
         return self._audit_log
 
     # ------------------------------------------------------------------
