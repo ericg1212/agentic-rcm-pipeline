@@ -13,7 +13,7 @@
 ![pytest](https://img.shields.io/badge/pytest-284%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
 ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-%240.012%20live-22c55e?style=flat-square)
 ![Break-even](https://img.shields.io/badge/API%20break--even-1%20denial%20%3D%20~12.6K%20claims-d97706?style=flat-square)
-![LLM Touch Rate](https://img.shields.io/badge/LLM%20touch%20rate-~15%25-8b5cf6?style=flat-square)
+![LLM Touch Rate](https://img.shields.io/badge/LLM%20touch%20rate-~12--15%25-8b5cf6?style=flat-square)
 ![Holdout](https://img.shields.io/badge/holdout%20arm-10%25%20control-0ea5e9?style=flat-square)
 
 **By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [← Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline)
@@ -32,7 +32,7 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ---
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI gate that clears ~85% in under a millisecond; only the ambiguous ~15% reach an LLM that checks real NCCI edits and LCD/NCD criteria through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, calibrated confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm makes the lift provable. 284 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, calibrated confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm makes the lift provable. 284 tests, CI green.
 
 ---
 
@@ -46,11 +46,11 @@ Live-measured on 300 claims against the production API path (claude-sonnet-5, 20
 | Latency | **p50 11.6s / p95 16.7s** (2–3 policy-lookup tool calls per claim) |
 | Prompt cache hit rate | **100%** (1.95M tokens served from cache at 0.10× the input rate) |
 | Fallback rate | **2.3%** (0 schema violations under strict tool use) |
-| Median Medicare denial value prevented | **$150** |
-| API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (median denial value $150 ÷ $0.0119 per claim). Modeled, not realized: API cost only, on synthetic claims. |
-| LLM touch rate | **~15%** of claims (deterministic gate absorbs the rest) |
+| Assumed denial value (break-even input) | **$150** |
+| API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (assumed denial value $150 ÷ $0.0119 per claim). Modeled, not realized: API cost only, on synthetic claims. |
+| LLM touch rate | **~12-15%** of claims: ambiguous cases plus high-value rule failures |
 
-Every scored claim logs its token usage and cost — the numbers above come from the persisted results of the live validation run ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). The gate is the cost control: 85% of claims are adjudicated deterministically in under a millisecond, making LLM spend proportional to genuine ambiguity.
+Every scored claim logs its token usage and cost — the numbers above come from the persisted results of the live validation run ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). The gate is the cost control: 85-88% of generated claims are resolved deterministically, so model spend follows ambiguity and high-value failures.
 
 ---
 
@@ -60,14 +60,14 @@ Every scored claim logs its token usage and cost — the numbers above come from
 flowchart LR
     G["Live Claim Generator<br/>CMS 2024 distributions<br/>Poisson arrival - 35% dirty"]
     K[("Kafka: claims.raw<br/>6 partitions, key=payer_id<br/>Avro + Schema Registry")]
-    N{"NCCI Gate<br/>PTP edits + MUE<br/>deterministic, sub-ms"}
+    N{"NCCI-style Gate<br/>PTP edits + MUE<br/>deterministic, sub-ms"}
     CLR["Clearinghouse<br/>pass / corrected"]
     SC[("claims.scored")]
     AC[("claims.actions")]
     DLQ["DLQ<br/>schema violations"]
     RC[("rules.control<br/>compacted, hot-swap")]
     AR{"Action Router<br/>holdout bypass<br/>auto-correct / escalate"}
-    AUDIT[("Audit Log<br/>immutable, rule_cited")]
+    AUDIT[("Audit Log<br/>append-only, rule_cited")]
     HQ["Human Queue<br/>escalation + rationale"]
     AO[("adjudications.outcomes<br/>payer ERA/835")]
     FB["Drift Monitor<br/>window 50 vs anchored baseline 100<br/>significant AND material drift<br/>fires kill-switch"]
@@ -97,12 +97,12 @@ flowchart LR
 ## What's Built
 
 **Streaming Ingestion & Deterministic Gate**
-- Live stochastic claim generator sampling real 2024 CMS Provider Utilization distributions
-- NCCI PTP + MUE gate resolves ~85% of claims deterministically in under a millisecond — only genuine ambiguity reaches the LLM
-- Compacted `rules.control` topic hot-swaps NCCI quarterly editions with zero consumer downtime
+- Live stochastic claim generator weighted by a seed table modeled on 2024 Medicare procedure frequencies (the loader accepts the CMS file)
+- NCCI-style procedure-pair and unit-limit gate resolves 85-88% of generated claims without a model call; ambiguous cases and high-value failures go to the LLM
+- Compacted `rules.control` topic is provisioned for rule-edition changes (the sensor publishes to it; consumer reload is the next step)
 - At-least-once delivery with effect dedup; poison messages dead-letter with their raw bytes and never wedge a partition
 - 10% holdout arm randomized at the provider level — deterministic NPI ranking, stable across restarts and replays
-- Snowflake RAW: 5 append-only tables, including immutable `ACTION_LOG` and `ADJUDICATION_OUTCOMES`
+- Snowflake RAW: 5 append-only tables, including `ACTION_LOG` and `ADJUDICATION_OUTCOMES` (append-only by design)
 
 **LLM Scoring**
 - 6-tool LLM loop (NCCI edit lookup, LCD policy, modifier check, payer history, payer rules, PA pre-check) with strict tool schemas, bounded retry, and a deterministic fallback
@@ -118,7 +118,7 @@ flowchart LR
 - Auto-correct requires all three: LLM-recommended + calibrated confidence ≥ 0.92 + charge ≤ $500 — the conditions map directly to FCA liability elements
 - `CalibrationMonitor` (Platt scaling + ECE) corrects systematic over/under-confidence; the FCA risk gate blocks auto-correct below the calibrated floor
 - Scoring-result validation suite — score bounds, CARC membership, and action enum checks, with Great Expectations batch expectations and an inline fallback; unit-tested
-- Immutable audit log: every action cites its governing rule; escalations carry the full LLM rationale for human sign-off
+- Append-only audit trail by design: every action cites its governing rule; every scored claim records model and prompt version; escalations carry the full LLM rationale for human sign-off
 - Distributed kill-switch on a compacted control topic — activate anywhere, every replica degrades to flag-only within seconds
 
 **Feedback & Measurement**
@@ -136,8 +136,8 @@ flowchart LR
 | Decision | Why | ADR |
 |---|---|---|
 | **Kafka over Kinesis / micro-batch** | Pre-submission interception needs event-time streaming with per-payer ordering; compacted topics enable zero-downtime rule hot-swaps | [ADR-001](docs/adrs/ADR-001-kafka-vs-alternatives.md) |
-| **Real CMS distributions over DE-SynPUF / Synthea** | No public dataset carries claim-level denial codes — realness lives in the policy and distributions, not the rows | [ADR-002](docs/adrs/ADR-002-data-ground-truth.md) |
-| **Deterministic gate in front of the LLM** | The gate resolves the confident majority sub-millisecond; only ambiguity pays the LLM call — measured p50 11.6s / p95 16.7s (design target was ~300ms per call, missed because the agent loop makes 2–3 sequential tool calls per claim) | [ADR-003](docs/adrs/ADR-003-latency-llm-gate.md) |
+| **Generated claims over DE-SynPUF / Synthea** | No public dataset carries claim-level denial codes, so the generator composes claims from rule seeds and Medicare-modeled weights | [ADR-002](docs/adrs/ADR-002-data-ground-truth.md) |
+| **Deterministic gate in front of the LLM** | The gate resolves most claims sub-millisecond; ambiguity and high-value failures pay the LLM call — measured p50 11.6s / p95 16.7s (design target was ~300ms per call, missed because the agent loop makes 2–3 sequential tool calls per claim) | [ADR-003](docs/adrs/ADR-003-latency-llm-gate.md) |
 | **Confidence-gated autonomy: 3-condition gate + Platt calibration** | Cited rule, calibrated confidence floor, and dollar ceiling map one-to-one onto FCA liability elements | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
 | **Feedback & measurement: drift windows + provider-level holdout** | 50-outcome windows catch real drift without noise; cluster randomization keeps the control arm uncontaminated | [ADR-005](docs/adrs/ADR-005-feedback-and-measurement.md) |
 | **Payer rule intelligence: Snowflake + cache, PA in the tool loop** | Versioned storage for the audit trail, in-memory serving for the hot path, one LLM call for one complete risk picture | [ADR-006](docs/adrs/ADR-006-payer-rule-intelligence.md) |
@@ -151,7 +151,7 @@ flowchart LR
 | Layer | Technology | Role |
 |---|---|---|
 | Streaming | Apache Kafka 3.8.0 (KRaft — no ZooKeeper) | Event-time claim interception, per-payer ordering; compacted control topics for rule hot-swap + kill-switch |
-| LLM | Anthropic API (`claude-sonnet-5`) · tool-use · strict schemas · prompt caching | 6-tool scoring loop for the ambiguous ~15% behind the deterministic gate |
+| LLM | Anthropic API (`claude-sonnet-5`) · tool-use · strict schemas · prompt caching | 6-tool scoring loop for ambiguous and high-value claims behind the deterministic gate |
 | Warehouse | Snowflake (RAW → STAGING → MART) | Append-only audit tables, versioned payer rules, LLM usage log |
 | Transform | dbt | Staging + `fct_claim_risk_scores` mart, keyed by holdout / intervention / deterministic cohort |
 | Quality | Great Expectations (batch checks, inline fallback) | Scoring-result validation suite — score bounds, CARC membership, action enum |
@@ -163,16 +163,16 @@ flowchart LR
 
 ## Data Strategy
 
-Every claim event composes from **CMS distributions, provider NPIs, and NCCI adjudication rules** — aggregate Medicare data only, no PHI:
+Every claim event is generated from seed tables in CMS formats — no PHI. The loaders accept the official files in place of the seeds.
 
 | Element | Source |
 |---|---|
-| Claim substrate | CMS Medicare Physician & Other Practitioners 2024 — HCPCS frequencies, charge distributions, provider NPIs |
-| Denial logic | NCCI PTP + MUE edits, 2026 Q3 quarterly CSV |
-| Denial codes | X12/WPC CARC/RARC canonical enum |
-| Denial rate baseline | CMS Transparency in Coverage PUF |
+| Claim substrate | Seed table of 20 procedure weights modeled on CMS 2024 Physician & Other Practitioners frequencies; seeded provider NPIs |
+| Denial logic | Sample set of 22 procedure-pair and 13 unit-limit rules in CMS NCCI format (loader accepts the quarterly file) |
+| Denial codes | X12/WPC CARC/RARC enum |
+| Denial rate baseline | Not calibrated yet; CMS Transparency in Coverage PUF is the planned source |
 
-The generator composes novel claim events from these distributions — every denial still traces back to an actual Medicare adjudication rule.
+The generator composes novel claim events from these seeds; every rule-based denial traces to a rule in the loaded set.
 
 ---
 

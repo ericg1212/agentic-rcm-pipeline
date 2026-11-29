@@ -2,7 +2,7 @@
 """
 Live stochastic claim event generator.
 
-Emits novel claim events by sampling real 2024 CMS Provider Utilization distributions
+Emits novel claim events from seed distributions modeled on CMS 2024 Provider Utilization data
 at a Poisson-modulated arrival rate (business-hours weighted). This makes the pipeline
 immune to "you're just replaying a CSV" — every event is generated fresh.
 
@@ -87,7 +87,7 @@ class ClaimEvent:
 
 class ClaimGenerator:
     """
-    Generates synthetic claim events from real CMS distributions.
+    Generates synthetic claim events from Medicare-modeled seeds (or a loaded CMS file).
 
     The dirty_fraction controls what fraction of emitted claims contain deliberate
     NCCI violations — used to ensure the eval harness has enough positive examples

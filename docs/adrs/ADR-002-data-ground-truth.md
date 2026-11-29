@@ -1,6 +1,7 @@
 # ADR-002: Data Strategy — Real Distributions vs Public Row-Level Claims
 
 **Status:** Accepted  
+**Implementation status (2026-11-28):** the design below targets official CMS files. What runs today is hand-entered seeds (22 procedure-pair rules, 13 unit limits, 20 procedure weights, seeded NPIs). No CMS file is loaded and denial-rate calibration is not implemented.  
 **Date:** 2026-06-14 (Plan Mode architecture session)  
 **Decider:** Eric Grynspan
 
