@@ -1,6 +1,6 @@
 -- Phase 2 DDL — RAW schema additions
 -- Execute after ddl.sql (Layers 1-4 tables already provisioned).
--- All tables are append-only (immutable audit trail) except PAYER_RULES (upsert on RULE_ID).
+-- All tables are append-only by design (not enforced) except PAYER_RULES (upsert on RULE_ID).
 
 -- =============================================================================
 -- 1. RAW.PAYER_RULES — Payer Rule Intelligence Graph storage

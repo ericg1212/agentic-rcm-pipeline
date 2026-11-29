@@ -1,12 +1,12 @@
 ﻿# Copyright (c) 2026 Eric Grynspan. All rights reserved.
 """
-Layer 3 — Immutable action audit log.
+Layer 3 — Append-only action audit log.
 
 Every autonomous action is logged here before execution. The log is the
 FCA defense: every auto-correct cites the governing rule; every escalation
 captures the LLM's rationale; every kill-switch override is stamped.
 
-Immutability contract:
+Append-only contract (by convention, not enforced):
   - Append-only. No updates, no deletes.
   - Each record is a point-in-time snapshot: what the system decided,
     why, what rule it cited, and whether the action is reversible.
