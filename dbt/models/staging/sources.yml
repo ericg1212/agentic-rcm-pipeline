@@ -17,7 +17,7 @@ sources:
             tests: [not_null]
 
       - name: LLM_SCORING_RESULTS
-        description: "Immutable LLM audit log. Every Claude API call result."
+        description: "LLM audit log, append-only by design. Every Claude API call result."
         columns:
           - name: SCORE_ID
             tests: [unique, not_null]
@@ -44,7 +44,7 @@ sources:
                   values: ["pass", "hard_fail", "ambiguous"]
 
       - name: ACTION_LOG
-        description: "Immutable autonomy audit log."
+        description: "Autonomy audit log, append-only by design."
         columns:
           - name: ACTION_ID
             tests: [unique, not_null]

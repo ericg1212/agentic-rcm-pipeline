@@ -27,7 +27,7 @@ is uncertain. The floor and ceiling are configurable via ActionConfig.
 GOVERNING RULE REQUIREMENT (FCA compliance):
   Every auto-correct cites the exact NCCI/LCD rule applied. This is the same
   standard as a human biller annotating a correction in the portal — the
-  difference is the system does it consistently and immutably.
+  difference is the system does it consistently and logs it.
 """
 from __future__ import annotations
 

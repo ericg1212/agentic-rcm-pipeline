@@ -43,7 +43,7 @@ COMMENT ON TABLE RAW.CLAIM_EVENTS IS 'All pre-submission claim events from live 
 -- ============================================================
 -- LLM_SCORING_RESULTS
 -- Every LLM call result for claims routed to the reasoning layer.
--- Immutable audit log: model_id, prompt_version, input_hash, output.
+-- Append-only by design (not enforced): model_id, prompt_version, input_hash, output.
 -- ============================================================
 CREATE TABLE IF NOT EXISTS RAW.LLM_SCORING_RESULTS (
     SCORE_ID               VARCHAR(36)     NOT NULL,
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS RAW.LLM_SCORING_RESULTS (
 )
 CLUSTER BY (PREDICTED_DENIAL_CODE, SCORED_AT::DATE);
 
-COMMENT ON TABLE RAW.LLM_SCORING_RESULTS IS 'Immutable LLM audit log. Full reproducibility via model_id + prompt_version + input_hash.';
+COMMENT ON TABLE RAW.LLM_SCORING_RESULTS IS 'LLM audit log, append-only by design. Traceable via model_id + prompt_version + input_hash.';
 
 -- ============================================================
 -- GATE_DECISIONS
@@ -92,7 +92,7 @@ COMMENT ON TABLE RAW.GATE_DECISIONS IS 'NCCI gate routing decisions. Used to com
 
 -- ============================================================
 -- ACTION_LOG
--- Every autonomous action taken by Layer 3. Immutable audit trail.
+-- Every autonomous action taken by Layer 3. Append-only audit trail by design.
 -- Required for FCA defense: every auto-correct cites the governing rule.
 -- ============================================================
 CREATE TABLE IF NOT EXISTS RAW.ACTION_LOG (
@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS RAW.ACTION_LOG (
 )
 CLUSTER BY (ACTION_TAKEN, ACTION_TIMESTAMP::DATE);
 
-COMMENT ON TABLE RAW.ACTION_LOG IS 'Immutable autonomy audit log. Every auto-correct must cite the governing rule (FCA defense).';
+COMMENT ON TABLE RAW.ACTION_LOG IS 'Autonomy audit log, append-only by design. Every auto-correct must cite the governing rule (FCA defense).';
 
 -- ============================================================
 -- ADJUDICATION_OUTCOMES
