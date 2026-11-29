@@ -1,6 +1,6 @@
 ﻿# Copyright (c) 2026 Eric Grynspan. All rights reserved.
 """
-Tests for Layer 3 — ActionRouter, KillSwitch, ImmutableAuditLog, corrections.
+Tests for Layer 3 — ActionRouter, KillSwitch, AppendOnlyAuditLog, corrections.
 """
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from src.action.audit import AuditRecord, ImmutableAuditLog
+from src.action.audit import AuditRecord, AppendOnlyAuditLog
 from src.action.corrections import attempt_modifier_correction
 from src.action.kill_switch import KillSwitch
 from src.action.router import ActionRouter
@@ -144,11 +144,11 @@ def test_kill_switch_idempotent_activate():
 
 
 # ---------------------------------------------------------------------------
-# ImmutableAuditLog
+# AppendOnlyAuditLog
 # ---------------------------------------------------------------------------
 
 def test_audit_log_append_and_len():
-    log = ImmutableAuditLog()
+    log = AppendOnlyAuditLog()
     record = AuditRecord(
         action_id="a1", claim_id="c1", score_id="s1",
         action_taken="flag", action_timestamp="2026-06-17T10:00:00",
@@ -161,7 +161,7 @@ def test_audit_log_append_and_len():
 
 
 def test_audit_log_records_for_claim():
-    log = ImmutableAuditLog()
+    log = AppendOnlyAuditLog()
     for i in range(3):
         log.append(AuditRecord(
             action_id=f"a{i}", claim_id="c1" if i < 2 else "c2",
@@ -176,7 +176,7 @@ def test_audit_log_records_for_claim():
 
 
 def test_audit_log_auto_correct_rate():
-    log = ImmutableAuditLog()
+    log = AppendOnlyAuditLog()
     for action in ["auto_correct", "flag", "flag", "flag"]:
         log.append(AuditRecord(
             action_id=str(id(action)), claim_id="c1", score_id=None,
