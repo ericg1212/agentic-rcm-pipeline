@@ -5,8 +5,8 @@
 This project processes synthetic claim events generated from public CMS aggregate distributions.
 **No real PHI, PII, or beneficiary-level data is present in this repository.**
 
-HIPAA readiness boundary: the pipeline is architected for HIPAA compliance (encryption at rest,
-least-privilege IAM, no PHI storage) but is not currently operating on covered data.
+HIPAA boundary: the design follows safeguard patterns (encryption at rest, least-privilege access,
+no PHI storage). It has not been assessed for HIPAA compliance and does not operate on covered data.
 
 ## Reporting a Vulnerability
 

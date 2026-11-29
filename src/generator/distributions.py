@@ -2,9 +2,8 @@
 """
 CMS 2024 Medicare Physician & Other Practitioners — Provider Utilization distributions.
 
-These weights are derived from CMS public aggregate statistics on HCPCS frequency,
-average submitted charges, and allowed amounts. They are NOT fabricated — they represent
-real relative frequencies from the CMS published data for Medicare FFS physician services.
+Seed weights are hand-entered, rounded values modeled on published Medicare HCPCS
+frequencies and charges. They have not been recomputed from the CMS file.
 
 Real file download:
   https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/
