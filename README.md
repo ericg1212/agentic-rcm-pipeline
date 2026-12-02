@@ -41,7 +41,7 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ---
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, calibrated confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm makes the lift provable. 284 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, calibrated confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 284 tests, CI green.
 
 ---
 
