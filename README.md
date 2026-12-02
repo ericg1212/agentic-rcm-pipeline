@@ -25,9 +25,6 @@
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt |
 | **Verify** | 284 tests · CI + CodeQL green · `make install && make test` |
 
-![Results](docs/cleared_results.png)
-
-
 **By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [← Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline)
 
 > **License notice:** Source-available for review and evaluation only. Copyright © 2026 Eric Grynspan — all rights reserved. No use, copying, modification, redistribution, or inclusion in AI/ML training datasets without written permission. See [LICENSE](LICENSE).
@@ -45,24 +42,6 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 ---
 
 **Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, calibrated confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm makes the lift provable. 284 tests, CI green.
-
----
-
-## Cost of Intelligence
-
-Live-measured on 300 claims against the production API path (claude-sonnet-5, 2026-07-15):
-
-| Metric | Value |
-|---|---|
-| API cost per claim scored | **$0.0119** (mean, live — includes prompt-cache read/write accounting) |
-| Latency | **p50 11.6s / p95 16.7s** (2–3 policy-lookup tool calls per claim) |
-| Prompt cache hit rate | **100%** (1.95M tokens served from cache at 0.10× the input rate) |
-| Fallback rate | **2.3%** (0 schema violations under strict tool use) |
-| Assumed denial value (break-even input) | **$150** |
-| API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (assumed denial value $150 ÷ $0.0119 per claim). Modeled, not realized: API cost only, on synthetic claims. |
-| LLM touch rate | **~12-15%** of claims: ambiguous cases plus high-value rule failures |
-
-Every scored claim logs its token usage and cost — the numbers above come from the persisted results of the live validation run ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). The gate is the cost control: 85-88% of generated claims are resolved deterministically, so model spend follows ambiguity and high-value failures.
 
 ---
 
@@ -105,6 +84,26 @@ flowchart LR
     FB -.->|drift breach| AR
     AO -.->|outcomes| CAL
 ```
+
+## Cost of Intelligence
+
+![Results](docs/cleared_results.png)
+
+Live-measured on 300 claims against the production API path (claude-sonnet-5, 2026-07-15):
+
+| Metric | Value |
+|---|---|
+| API cost per claim scored | **$0.0119** (mean, live — includes prompt-cache read/write accounting) |
+| Latency | **p50 11.6s / p95 16.7s** (2–3 policy-lookup tool calls per claim) |
+| Prompt cache hit rate | **100%** (1.95M tokens served from cache at 0.10× the input rate) |
+| Fallback rate | **2.3%** (0 schema violations under strict tool use) |
+| Assumed denial value (break-even input) | **$150** |
+| API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (assumed denial value $150 ÷ $0.0119 per claim). Modeled, not realized: API cost only, on synthetic claims. |
+| LLM touch rate | **~12-15%** of claims: ambiguous cases plus high-value rule failures |
+
+Every scored claim logs its token usage and cost — the numbers above come from the persisted results of the live validation run ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). The gate is the cost control: 85-88% of generated claims are resolved deterministically, so model spend follows ambiguity and high-value failures.
+
+---
 
 ## What's Built
 
