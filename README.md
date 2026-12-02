@@ -25,6 +25,8 @@
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt |
 | **Verify** | 284 tests · CI + CodeQL green · `make install && make test` |
 
+![Results](docs/cleared_results.png)
+
 
 **By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [← Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline)
 
