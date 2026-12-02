@@ -16,6 +16,16 @@
 ![LLM Touch Rate](https://img.shields.io/badge/LLM%20touch%20rate-~12--15%25-8b5cf6?style=flat-square)
 ![Holdout](https://img.shields.io/badge/holdout%20arm-10%25%20control-0ea5e9?style=flat-square)
 
+### 60-second review
+
+| | |
+|:--|:--|
+| **Problem** | Claims get denied after submission, and rework is slow and costly. |
+| **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use handles the rest at $0.0119/claim (measured live), tested against a 10% holdout. |
+| **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt |
+| **Verify** | 284 tests · CI + CodeQL green · `make install && make test` |
+
+
 **By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [← Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline)
 
 > **License notice:** Source-available for review and evaluation only. Copyright © 2026 Eric Grynspan — all rights reserved. No use, copying, modification, redistribution, or inclusion in AI/ML training datasets without written permission. See [LICENSE](LICENSE).
@@ -230,3 +240,7 @@ Download real NCCI quarterly CSVs from CMS and place in `data/ncci/`. Seed files
 **Eric Grynspan** — Data Engineer · Financial Services & Healthcare
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Eric%20Grynspan-0A66C2?style=flat-square)](https://www.linkedin.com/in/ericgrynspan/)
+
+---
+
+**More from Eric Grynspan** · Healthcare: [Cleared](https://github.com/ericg1212/agentic-rcm-pipeline) · [Denied](https://github.com/ericg1212/healthcare-claims-pipeline) · [Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline) · Finance: [Sharpe Premium](https://github.com/ericg1212/sharpe-premium-pipeline) · [ericg1212.github.io](https://ericg1212.github.io/)
