@@ -87,8 +87,6 @@ flowchart LR
 
 ## Cost of Intelligence
 
-![Results](docs/cleared_results.png)
-
 Live-measured on 300 claims against the production API path (claude-sonnet-5, 2026-07-15):
 
 | Metric | Value |
@@ -154,6 +152,12 @@ Every scored claim logs its token usage and cost — the numbers above come from
 | **Payer rule intelligence: Snowflake + cache, PA in the tool loop** | Versioned storage for the audit trail, in-memory serving for the hot path, one LLM call for one complete risk picture | [ADR-006](docs/adrs/ADR-006-payer-rule-intelligence.md) |
 | **Delivery & control plane: at-least-once + compacted kill-switch topic** | One claim, one action via effect dedup; the single-lever guarantee survives horizontal scaling | [ADR-007](docs/adrs/ADR-007-delivery-and-control-plane.md) |
 | **Live evaluation & LLM-as-Judge: measured numbers + independent rubric grading** | Every published metric is live-measured; the judge grades against ground-truth rule context, and the judge itself is validated by a stronger-model agreement sample | [ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md) |
+
+---
+
+## Results at a Glance
+
+![Results at a glance](docs/cleared_results.png)
 
 ---
 
