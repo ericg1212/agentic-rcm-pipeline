@@ -25,19 +25,13 @@
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt |
 | **Verify** | 284 tests · CI + CodeQL green · `make install && make test` |
 
-**By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [← Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline)
+**By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
 > **License notice:** Source-available for review and evaluation only. Copyright © 2026 Eric Grynspan — all rights reserved. No use, copying, modification, redistribution, or inclusion in AI/ML training datasets without written permission. See [LICENSE](LICENSE).
 
 ---
 
 Denied classifies denials retrospectively. Trust but Verify adds AI governance. Cleared prevents the denial before it happens.
-
-| Pipeline | Focus | Status |
-|---|---|---|
-| [Denied](https://github.com/ericg1212/healthcare-claims-pipeline) | Retrospective denial classification — separate ~27.6K systematic denials with an upstream fix from 229K in the default CARC 16 bucket (no rule match) | Complete |
-| [Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline) | Clinical AI governance — LLM enrichment + rules engine cross-validation, every routing decision explainable | Complete |
-| **[Cleared *(this project)*](https://github.com/ericg1212/agentic-rcm-pipeline)** | Pre-submission denial prevention — deterministic NCCI gate with LLM tool-use on edge cases, every action cites its rule | Complete |
 
 ---
 
@@ -242,7 +236,7 @@ Download real NCCI quarterly CSVs from CMS and place in `data/ncci/`. Seed files
 
 ## Author
 
-**Eric Grynspan** — Data Engineer · Financial Services & Healthcare
+**Eric Grynspan** — Data Engineer · Healthcare & Fintech
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Eric%20Grynspan-0A66C2?style=flat-square)](https://www.linkedin.com/in/ericgrynspan/)
 
