@@ -10,7 +10,7 @@
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
 
-![pytest](https://img.shields.io/badge/pytest-291%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-292%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
 ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-%240.012%20live-22c55e?style=flat-square)
 ![Break-even](https://img.shields.io/badge/API%20break--even-1%20denial%20%3D%20~12.6K%20claims-d97706?style=flat-square)
 ![LLM Touch Rate](https://img.shields.io/badge/LLM%20touch%20rate-~12--15%25-8b5cf6?style=flat-square)
@@ -23,7 +23,7 @@
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
 | **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use handles the rest at $0.0119/claim (measured live), tested against a 10% holdout. |
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt |
-| **Verify** | 291 tests · CI + CodeQL green · `make install && make test` |
+| **Verify** | 292 tests · CI + CodeQL green · `make install && make test` |
 
 **By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
@@ -35,7 +35,7 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ---
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 291 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 292 tests, CI green.
 
 ---
 
@@ -105,7 +105,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - Live stochastic claim generator weighted by a seed table modeled on 2024 Medicare procedure frequencies (the loader accepts the CMS file)
 - NCCI-style procedure-pair and unit-limit gate resolves 85-88% of generated claims without a model call; ambiguous cases and high-value failures go to the LLM
 - Compacted `rules.control` topic is provisioned for rule-edition changes (the sensor publishes to it; consumer reload is the next step)
-- At-least-once delivery with effect dedup; poison messages dead-letter with their raw bytes and never wedge a partition
+- At-least-once delivery with in-process dedup on claim ID plus contents (not kept across restarts); poison messages dead-letter with their raw bytes and never wedge a partition
 - 10% holdout arm randomized at the provider level — deterministic NPI ranking, stable across restarts and replays
 - Snowflake RAW: 5 append-only tables, including `ACTION_LOG` and `ADJUDICATION_OUTCOMES` (append-only by design)
 
@@ -146,7 +146,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 | **Confidence-gated autonomy: 3-condition gate** | Cited rule, confidence floor, and dollar ceiling map one-to-one onto FCA liability elements; Platt calibration is the planned next step | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
 | **Feedback & measurement: drift windows + provider-level holdout** | 50-outcome windows catch real drift without noise; cluster randomization keeps the control arm uncontaminated | [ADR-005](docs/adrs/ADR-005-feedback-and-measurement.md) |
 | **Payer rule intelligence: Snowflake + cache, PA in the tool loop** | Versioned storage for the audit trail, in-memory serving for the hot path, one LLM call for one complete risk picture | [ADR-006](docs/adrs/ADR-006-payer-rule-intelligence.md) |
-| **Delivery & control plane: at-least-once + compacted kill-switch topic** | One claim, one action via effect dedup; the single-lever guarantee survives horizontal scaling | [ADR-007](docs/adrs/ADR-007-delivery-and-control-plane.md) |
+| **Delivery & control plane: at-least-once + compacted kill-switch topic** | A crash can replay a claim, so readers de-duplicate the audit topic; the single-lever guarantee survives horizontal scaling | [ADR-007](docs/adrs/ADR-007-delivery-and-control-plane.md) |
 | **Live evaluation & LLM-as-Judge: measured numbers + independent rubric grading** | Every published metric is live-measured; the judge grades against ground-truth rule context, and the judge itself is validated by a stronger-model agreement sample | [ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md) |
 
 ---
@@ -190,10 +190,10 @@ The generator composes novel claim events from these seeds; every rule-based den
 ## Testing
 
 ```bash
-make test        # 291 tests
+make test        # 292 tests
 ```
 
-291 tests spanning all four agent layers: perception (claim consumer, NCCI gate, DLQ), reasoning (LLM scorer, calibration, noise-injection eval), action (tiered router, kill-switch store, PA pre-check), and feedback (drift sensors, denial clustering, outcome handling) — plus the scoring-result validation suite, the payer rule graph, the live claim generator, and the Phase 3 live-eval harness (LLM-as-Judge batch judging).
+292 tests spanning all four agent layers: perception (claim consumer, NCCI gate, DLQ), reasoning (LLM scorer, calibration, noise-injection eval), action (tiered router, kill-switch store, PA pre-check), and feedback (drift sensors, denial clustering, outcome handling) — plus the scoring-result validation suite, the payer rule graph, the live claim generator, and the Phase 3 live-eval harness (LLM-as-Judge batch judging).
 
 ---
 
@@ -217,7 +217,7 @@ dbt/                  # staging + mart models over Snowflake
 docs/adrs/            # 8 architecture decision records
 snowflake/            # RAW-layer DDL
 infra/                # Docker Compose (Kafka KRaft + Schema Registry)
-tests/                # 291 tests
+tests/                # 292 tests
 ```
 
 ---
@@ -229,7 +229,7 @@ make up          # Kafka + Schema Registry + UI (http://localhost:8080)
 cp .env.example .env && make install
 make producer    # start live claim generator
 make consumer    # start NCCI gate consumer
-make test        # 291 tests
+make test        # 292 tests
 ```
 
 Download real NCCI quarterly CSVs from CMS and place in `data/ncci/`. Seed files included for dev.

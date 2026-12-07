@@ -152,3 +152,24 @@ def test_claim_with_decoded_datetime_still_reaches_claims_scored():
 def test_generator_producer_has_a_key_schema():
     """AvroProducer rejects the payer_id key without one, on the first message."""
     assert _build_producer()._key_schema is not None
+
+
+def test_corrected_claim_with_the_same_id_is_processed_again():
+    """Duplicates match on contents, not claim_id alone, in both consumers."""
+    original = _over_limit_claim()
+    corrected = {**original, "units": original["units"] + 1}
+    first = ClaimConsumer(
+        consumer=FakeConsumer(), producer=FakeProducer(),
+        deserializer=lambda raw, ctx: json.loads(raw.decode("utf-8")),
+    )
+    first._gate.load()
+    for claim in (original, original, corrected):
+        first.process_message(FakeMessage(json.dumps(claim).encode("utf-8")))
+    sent = first._producer.produced
+    assert len(sent) == 2  # exact redelivery skipped, correction forwarded
+
+    second = _scoring_consumer()
+    for message in sent:
+        second.process_message(FakeMessage(message["value"], topic=message["topic"]))
+    assert second._scorer.calls == 2
+    assert len(_published(second)) == 2

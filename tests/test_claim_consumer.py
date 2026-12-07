@@ -223,7 +223,7 @@ class TestDedupSemantics:
         # and a later redelivery must NOT be treated as a duplicate
         c = _make_consumer(AMBIGUOUS, fail_topics={KafkaConfig.TOPIC_CLAIMS_SCORED})
         c.process_message(_claim_msg({"claim_id": "c1", "payer_id": "p1"}))
-        assert c._dedup.contains("c1") is False
+        assert not c._dedup._seen  # nothing remembered for a failed emit
         dlq = [p for p in c._producer.produced if p["topic"] == KafkaConfig.TOPIC_DLQ]
         assert len(dlq) == 1
         record = DLQRecord.from_bytes(dlq[0]["value"])

@@ -14,7 +14,7 @@ Delivery semantics:
   - an undeliverable audit record stops the process (AuditWriteError) rather
     than moving past an unrecorded action. Restart replays that claim.
   - a crash between acknowledgement and commit can repeat one claim, so
-    readers of claims.actions de-duplicate on claim_id.
+    readers of claims.actions de-duplicate on CLAIM_ID plus INPUT_HASH.
 
 The gate is re-evaluated here instead of rebuilt from the message: it is a
 pure function over the same rule files, and it also covers claims that the
@@ -31,7 +31,7 @@ from confluent_kafka import Consumer, KafkaError, Message, Producer
 from src.action.kill_switch_store import build_kill_switch
 from src.action.router import ActionDecision, ActionRouter
 from src.config.settings import KafkaConfig
-from src.consumer.claim_consumer import BoundedDeduplicator
+from src.consumer.claim_consumer import BoundedDeduplicator, dedup_key
 from src.consumer.dlq_record import DLQRecord, FailureType
 from src.consumer.ncci_gate import NCCIGate
 from src.reasoning.scorer import ClaimScorer, ScoringResult
@@ -99,7 +99,8 @@ class ScoringConsumer:
             self._commit(msg)
             return None
 
-        if self._dedup.contains(claim_id):
+        key = dedup_key(claim)
+        if self._dedup.contains(key):
             log.debug("duplicate_skipped", claim_id=claim_id)
             self._commit(msg)
             return None
@@ -119,7 +120,7 @@ class ScoringConsumer:
             json.dumps(_audit_event(decision, score), default=str).encode("utf-8"),
             key=claim.get("payer_id", ""),
         )
-        self._dedup.mark(claim_id)
+        self._dedup.mark(key)
         self._commit(msg)
         return decision
 
