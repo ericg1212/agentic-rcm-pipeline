@@ -27,6 +27,8 @@ def test_every_claim_has_a_gate_decision_and_an_outcome(loaded):
 def test_every_scored_claim_has_an_audit_row(loaded):
     scored = {r["CLAIM_ID"] for r in loaded["LLM_SCORING_RESULTS"]}
     assert scored and scored <= {r["CLAIM_ID"] for r in loaded["ACTION_LOG"]}
+    acted = [r for r in loaded["ACTION_LOG"] if r["ACTION_TAKEN"] != "pass"]
+    assert acted and all(r["GOVERNING_RULE_CITED"] for r in acted)
 
 
 def test_loading_twice_gives_the_same_warehouse(loaded, tmp_path):

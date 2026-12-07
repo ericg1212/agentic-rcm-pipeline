@@ -237,7 +237,8 @@ class ActionRouter:
             action_timestamp=datetime.now(timezone.utc),
             confidence=score.confidence,
             risk_score=score.risk_score,
-            governing_rule_cited=score.predicted_denial_code,
+            # The model may name no denial code; the routing rule that fired still governs.
+            governing_rule_cited=score.predicted_denial_code or f"ROUTER:{reason}",
             correction_applied=None,
             escalation_draft=None,
             reversible=True,
@@ -277,7 +278,7 @@ class ActionRouter:
         governing_rule: str | None = None,
     ) -> ActionDecision:
         draft = _build_escalation_draft(claim, score)
-        rule_cited = governing_rule or score.predicted_denial_code
+        rule_cited = governing_rule or score.predicted_denial_code or f"ROUTER:{reason or 'ESCALATE'}"
         return ActionDecision(
             action_id=str(uuid.uuid4()),
             claim_id=claim.get("claim_id", ""),
