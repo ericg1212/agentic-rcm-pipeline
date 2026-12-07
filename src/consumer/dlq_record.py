@@ -23,6 +23,11 @@ from enum import Enum
 from typing import Any
 
 
+def json_default(value):
+    """Avro logical types decode to datetime/Decimal, which json cannot write."""
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
 class FailureType(str, Enum):
     SCHEMA_VIOLATION = "SCHEMA_VIOLATION"
     PROCESSING_ERROR = "PROCESSING_ERROR"
@@ -71,7 +76,7 @@ class DLQRecord:
         }
 
     def to_bytes(self) -> bytes:
-        return json.dumps(self.to_dict()).encode("utf-8")
+        return json.dumps(self.to_dict(), default=json_default).encode("utf-8")
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "DLQRecord":

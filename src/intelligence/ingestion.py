@@ -2,7 +2,7 @@
 """
 Phase 2 — Payer Rule Intelligence Layer: Ingestion Jobs.
 
-Dagster ops that fetch NCD/LCD policy documents from the CMS Coverage API
+Functions that fetch NCD/LCD policy documents from the CMS Coverage API
 and write structured rule records to RAW.PAYER_RULES in Snowflake.
 
 Ingestion cadence (configured via IntelligenceConfig):
@@ -96,7 +96,7 @@ def ingest_from_seed() -> list[dict]:
 
 def ingest_ncd_rules(contractor_id: Optional[str] = None) -> list[dict]:
     """
-    Dagster op: fetch National Coverage Determinations from CMS Coverage API.
+    Fetch National Coverage Determinations from CMS Coverage API.
     NCDs are CMS-wide (contractor_id=None in rule graph) — run weekly.
 
     Production: calls CMS Coverage API → parses NCD document list → upserts.
@@ -109,7 +109,7 @@ def ingest_ncd_rules(contractor_id: Optional[str] = None) -> list[dict]:
 
 def ingest_lcd_rules(contractor_id: str) -> list[dict]:
     """
-    Dagster op: fetch Local Coverage Determinations for a specific MAC.
+    Fetch Local Coverage Determinations for a specific MAC.
     LCDs are jurisdiction-specific — run daily per MAC (12 MACs).
 
     Production: calls CMS Coverage API with contractor_id filter → parses LCD

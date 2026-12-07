@@ -34,6 +34,7 @@ their outcomes are tracked in the feedback loop as the control arm.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import signal
 import sys
@@ -52,7 +53,7 @@ from confluent_kafka.serialization import (
 )
 
 from src.config.settings import GateConfig, KafkaConfig
-from src.consumer.dlq_record import DLQRecord, FailureType
+from src.consumer.dlq_record import DLQRecord, FailureType, json_default
 from src.consumer.ncci_gate import GateDecision, NCCIGate, Route
 
 log = structlog.get_logger(__name__)
@@ -62,9 +63,18 @@ log = structlog.get_logger(__name__)
 _MAX_DEDUP_SIZE = 50_000
 
 
+def dedup_key(claim: dict) -> str:
+    """
+    claim_id plus a fingerprint of the contents. An exact redelivery matches;
+    a corrected claim sent under the same claim_id does not, so it is processed.
+    """
+    body = json.dumps(claim, sort_keys=True, default=json_default)
+    return f"{claim.get('claim_id', '')}:{hashlib.sha256(body.encode('utf-8')).hexdigest()}"
+
+
 class BoundedDeduplicator:
     """
-    LRU-bounded set for claim_id deduplication within a consumer instance.
+    LRU-bounded set of dedup_key() values within a consumer instance.
 
     contains() and mark() are deliberately separate: a claim is marked seen
     only after it has been successfully processed. Marking on first sight
@@ -170,7 +180,8 @@ class ClaimConsumer:
 
             claim_id = claim.get("claim_id", "")
 
-            if self._dedup.contains(claim_id):
+            key = dedup_key(claim)
+            if self._dedup.contains(key):
                 log.debug("duplicate_skipped", claim_id=claim_id)
                 self._finalize(msg)
                 return
@@ -179,7 +190,7 @@ class ClaimConsumer:
             self._emit(routing, claim)
 
             # Mark seen + store offset only after successful emit
-            self._dedup.mark(claim_id)
+            self._dedup.mark(key)
             self._finalize(msg)
 
             self._processed += 1
@@ -288,7 +299,7 @@ class ClaimConsumer:
         self._producer.produce(
             topic=routing.target_topic,
             key=routing.payer_id,
-            value=json.dumps(payload).encode("utf-8"),
+            value=json.dumps(payload, default=json_default).encode("utf-8"),
             on_delivery=self._on_delivery,
         )
         self._producer.poll(0)

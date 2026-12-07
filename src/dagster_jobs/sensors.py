@@ -1,10 +1,10 @@
 # Copyright (c) 2026 Eric Grynspan. All rights reserved.
 """
-Dagster self-healing sensors — denial-rate spike detection and auto-remediation.
+Self-healing sensor logic — denial-rate spike detection and auto-remediation.
 
 The SelfHealingSensor closes the loop between Layer 4 outcome observation
 and Layer 1/2 rule graph refresh. It runs on a configurable polling cadence
-(Dagster sensor tick or standalone call) and applies tiered remediation:
+(standalone call today; a Dagster sensor is planned) and applies tiered remediation:
 
   Diagnosis → Rule-caused spike (payer-specific + temporal correlation)
     Action:  PayerRuleGraph.reload() + emit to rules.control Kafka topic
@@ -71,7 +71,7 @@ class SelfHealingSensor:
     """
     Self-healing sensor for denial-rate spikes.
 
-    Construct once and call check() on each Dagster sensor tick
+    Construct once and call check() on each polling tick
     (or on a schedule via AdjudicationConsumer's drift check loop).
 
     The sensor does NOT replace DriftMonitor — DriftMonitor watches

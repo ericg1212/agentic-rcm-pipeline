@@ -7,6 +7,8 @@
 
 ---
 
+**Implementation status (2026-12-07):** the router compares raw model confidence against 0.92. Platt calibration is built and tested but not wired in. The text below is the target design.
+
 ## Decision
 
 Auto-correct requires all three conditions simultaneously; any single failure routes the claim to `flag`:
