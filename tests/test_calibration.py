@@ -19,7 +19,7 @@ def _make_outcomes(
     mean_confidence: float = 0.70,
     denial_rate: float = 0.30,
 ) -> list[dict]:
-    """Synthetic labeled outcomes with deterministic pattern."""
+    """Generated labeled outcomes with deterministic pattern."""
     rng = np.random.default_rng(42)
     confidences = np.clip(rng.normal(mean_confidence, 0.1, n), 0.01, 0.99)
     labels = rng.binomial(1, denial_rate, n).astype(bool)

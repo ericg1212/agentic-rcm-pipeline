@@ -11,7 +11,7 @@ Shows live pipeline health across all 4 layers:
   - Auto-correction rate + recent actions
   - Drift monitor status
 
-Demo mode: loads synthetic outcome data when DEMO_MODE=true (default).
+Demo mode: loads generated outcome data when DEMO_MODE=true (default).
 Production: wire outcome_store + audit_log from the shared process state
 or query RAW/MART tables in Snowflake.
 """
@@ -58,7 +58,7 @@ def _require_auth() -> None:
 # ---------------------------------------------------------------------------
 
 def _build_demo_cost_stats(n_claims: int, seed: int = 42) -> dict:
-    """Synthetic cost stats for DEMO_MODE — mirrors real token-usage log output."""
+    """Sample cost stats for DEMO_MODE — mirrors real token-usage log output."""
     rng = random.Random(seed)
     avg_denial_value = 150.0
     costs = [max(0.0010, rng.gauss(0.0030, 0.0005)) for _ in range(max(n_claims, 1))]
@@ -162,7 +162,7 @@ def main() -> None:
         st.metric("Claims Processed", len(audit_log))
         st.metric("Outcomes Received", len(store))
         if DEMO_MODE:
-            st.caption("DEMO MODE — synthetic data")
+            st.caption("DEMO MODE — generated test data")
 
     # Header
     st.title("Agentic RCM Prevention Pipeline")

@@ -87,7 +87,7 @@ class ClaimEvent:
 
 class ClaimGenerator:
     """
-    Generates synthetic claim events from Medicare-modeled seeds (or a loaded CMS file).
+    Generates test claim events from Medicare-modeled seeds (or a loaded CMS file).
 
     The dirty_fraction controls what fraction of emitted claims contain deliberate
     NCCI violations — used to ensure the eval harness has enough positive examples

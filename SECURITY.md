@@ -2,7 +2,7 @@
 
 ## Scope
 
-This project processes synthetic claim events generated from public CMS aggregate distributions.
+This project processes generated test claim events modeled on public CMS aggregate distributions.
 **No real PHI, PII, or beneficiary-level data is present in this repository.**
 
 HIPAA boundary: the design follows safeguard patterns (encryption at rest, least-privilege access,
