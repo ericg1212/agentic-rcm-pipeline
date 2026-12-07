@@ -7,7 +7,7 @@
 
 ---
 
-**Implementation status (2026-12-07):** the router compares raw model confidence against 0.92. Platt calibration is built and tested but not wired in, and the router is not yet attached to the streaming path. The text below is the target design.
+**Implementation status (2026-12-07):** the router compares raw model confidence against 0.92. Platt calibration is built and tested but not wired in. The text below is the target design.
 
 ## Decision
 

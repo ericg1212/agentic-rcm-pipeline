@@ -52,7 +52,7 @@ from confluent_kafka.serialization import (
 )
 
 from src.config.settings import GateConfig, KafkaConfig
-from src.consumer.dlq_record import DLQRecord, FailureType
+from src.consumer.dlq_record import DLQRecord, FailureType, json_default
 from src.consumer.ncci_gate import GateDecision, NCCIGate, Route
 
 log = structlog.get_logger(__name__)
@@ -288,7 +288,7 @@ class ClaimConsumer:
         self._producer.produce(
             topic=routing.target_topic,
             key=routing.payer_id,
-            value=json.dumps(payload).encode("utf-8"),
+            value=json.dumps(payload, default=json_default).encode("utf-8"),
             on_delivery=self._on_delivery,
         )
         self._producer.poll(0)

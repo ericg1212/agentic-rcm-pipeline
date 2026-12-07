@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import structlog
-from confluent_kafka import KafkaException
+from confluent_kafka import KafkaException, avro
 from confluent_kafka.avro import AvroProducer
 
 from src.config.settings import GeneratorConfig, KafkaConfig
@@ -38,7 +38,9 @@ def _build_producer() -> AvroProducer:
             "retries": 5,
             "retry.backoff.ms": 200,
         },
-        default_value_schema=_load_schema(),
+        default_value_schema=avro.loads(_load_schema()),
+        # Messages are keyed by payer_id; AvroProducer rejects a key without a schema
+        default_key_schema=avro.loads('"string"'),
     )
 
 

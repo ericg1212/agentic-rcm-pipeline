@@ -58,7 +58,7 @@ test:
 	$(PYTHON) -m pytest tests/ -v --cov=src --cov-report=term-missing
 
 scorer:
-	$(PYTHON) -m src.reasoning.scorer
+	$(PYTHON) -m src.consumer.scoring_consumer
 
 eval:
 	$(PYTHON) -c "from src.eval.noise_injection import run_noise_injection_eval; print('eval module loaded')"
