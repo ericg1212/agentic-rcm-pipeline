@@ -1,0 +1,4 @@
+# Optional: the Snowflake target of the warehouse loader and dbt
+-r requirements-warehouse.txt
+snowflake-connector-python>=5.2.0
+dbt-snowflake>=1.11

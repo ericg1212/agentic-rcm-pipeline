@@ -7,8 +7,8 @@ Load the pipeline's topics into a DuckDB warehouse that dbt builds on.
                                             # real gate, model calls replaced by
                                             # the deterministic result
 
-DuckDB so anyone can run the whole path for free. snowflake/raw/ holds the
-equivalent Snowflake table definitions.
+Two targets: Snowflake (--target snowflake, see snowflake_target.py) and DuckDB,
+the default, so anyone can run the whole path for free.
 
 Idempotency: every load rebuilds the RAW tables from the full topics, keeping
 the latest row per key, so running it twice gives the same warehouse. GATE_DECISIONS
@@ -31,6 +31,7 @@ from src.consumer.ncci_gate import NCCIGate, Route
 from src.feedback.cluster_analyzer import DenialClusterAnalyzer
 from src.feedback.payer_responder import adjudicate
 from src.intelligence.ingestion import ingest_from_seed
+from src.warehouse import snowflake_target
 from src.warehouse.topics import read_topic
 
 log = structlog.get_logger(__name__)
@@ -302,12 +303,15 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument("--sample", action="store_true", help="build from generated claims, no Kafka")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
+    parser.add_argument("--target", choices=["duckdb", "snowflake"], default="duckdb")
     args = parser.parse_args(argv)
 
     gate = NCCIGate()
     gate.load()
     claims, actions, outcomes = sample_payloads(gate) if args.sample else read_from_kafka()
-    for table, count in write(build_rows(claims, actions, outcomes, gate), args.db).items():
+    rows = build_rows(claims, actions, outcomes, gate)
+    counts = snowflake_target.write(rows, TABLES, KEYS) if args.target == "snowflake" else write(rows, args.db)
+    for table, count in counts.items():
         log.info("warehouse_loaded", table=table, rows=count)
 
 

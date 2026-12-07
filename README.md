@@ -5,12 +5,12 @@
 [![Release](https://img.shields.io/github/v/release/ericg1212/agentic-rcm-pipeline?style=flat-square)](https://github.com/ericg1212/agentic-rcm-pipeline/releases)
 [![Kafka](https://img.shields.io/badge/Kafka-3.8.0%20KRaft-231F20?style=flat-square&logo=apache-kafka&logoColor=white)](https://kafka.apache.org/)
 ![LLM](https://img.shields.io/badge/LLM-tool--use-5A67D8?style=flat-square)
-[![DuckDB](https://img.shields.io/badge/warehouse-DuckDB-29B5E8?style=flat-square&logo=duckdb&logoColor=white)](https://duckdb.org/)
+[![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8?style=flat-square&logo=snowflake&logoColor=white)](https://www.snowflake.com/)
 [![dbt](https://img.shields.io/badge/dbt-staging%20%2B%20mart-FF694B?style=flat-square)](https://www.getdbt.com/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
 
-![pytest](https://img.shields.io/badge/pytest-308%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-312%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
 ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-%240.012%20live-22c55e?style=flat-square)
 ![Break-even](https://img.shields.io/badge/API%20break--even-1%20denial%20%3D%20~12.6K%20claims-d97706?style=flat-square)
 ![LLM Touch Rate](https://img.shields.io/badge/LLM%20touch%20rate-~12--15%25-8b5cf6?style=flat-square)
@@ -22,8 +22,8 @@
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
 | **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use handles the rest at $0.0119/claim (measured live), tested against a 10% holdout. |
-| **Stack** | Kafka (KRaft) · Python · Claude tool-use · Dagster · dbt · DuckDB |
-| **Verify** | 308 tests · CI + CodeQL green · `make install && make test` |
+| **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
+| **Verify** | 312 tests · CI + CodeQL green · `make install && make test` |
 
 **By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
@@ -35,7 +35,7 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ---
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 308 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 312 tests, CI green.
 
 ---
 
@@ -61,7 +61,7 @@ flowchart LR
     PRG[("PayerRuleGraph<br/>LCD/NCD cache<br/>PA Pre-Check")]
     CAL["CalibrationMonitor<br/>Platt scaling + ECE<br/>offline check"]
     PAY["Payer responder<br/>stands in for 835 files"]
-    WH[("Warehouse<br/>DuckDB + dbt")]
+    WH[("Warehouse<br/>Snowflake + dbt")]
 
     G -->|Avro| K
     RC -.->|planned reload| N
@@ -112,7 +112,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - Compacted `rules.control` topic for rule-edition changes; the sensor publishes to it (hot reload is on the roadmap)
 - At-least-once delivery with in-process dedup on claim ID plus contents (not kept across restarts); poison messages dead-letter with their raw bytes and never wedge a partition
 - 10% holdout arm randomized at the provider level — deterministic NPI ranking, stable across restarts and replays
-- Warehouse: a loader rebuilds 7 RAW tables from the topics, and dbt builds 4 staging views and 4 marts with 43 data tests in CI; matching Snowflake table definitions are in `snowflake/raw/`
+- Warehouse: Snowflake RAW table definitions and an idempotent `MERGE` loader from the topics (`make warehouse-snowflake`); dbt builds 4 staging views and 4 marts with 43 data tests, run in CI on DuckDB
 
 **LLM Scoring**
 - 6-tool LLM loop (NCCI edit lookup, LCD policy, modifier check, payer history, payer rules, PA pre-check) with strict tool schemas, bounded retry, and a deterministic fallback
@@ -168,7 +168,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 |---|---|---|
 | Streaming | Apache Kafka 3.8.0 (KRaft — no ZooKeeper) | Event-time claim interception, per-payer ordering; compacted control topics for kill-switch state (rule hot-swap planned) |
 | LLM | Anthropic API (`claude-sonnet-5`) · tool-use · strict schemas · prompt caching | 6-tool scoring loop for ambiguous and high-value claims behind the deterministic gate |
-| Warehouse | DuckDB (local and CI); Snowflake table definitions included | RAW → STAGING → MART: audit rows, outcomes, payer rules, scoring results |
+| Warehouse | Snowflake (DuckDB for local and CI runs) | RAW → STAGING → MART: audit rows, outcomes, payer rules, scoring results |
 | Transform | dbt | 4 staging views + 4 marts, 43 data tests, built in CI |
 | Quality | Great Expectations (batch checks, inline fallback) | Scoring-result validation suite — score bounds, CARC membership, action enum |
 | Dashboard | Streamlit | Ops panel — kill-switch control, action distribution, live lift, drift status |
@@ -195,10 +195,10 @@ The generator composes novel claim events from these seeds; every rule-based den
 ## Testing
 
 ```bash
-make test        # 308 tests
+make test        # 312 tests
 ```
 
-308 tests spanning all four agent layers: perception (claim consumer, NCCI gate, DLQ), reasoning (LLM scorer, calibration, noise-injection eval), action (tiered router, kill-switch store, PA pre-check), and feedback (drift sensors, denial clustering, outcome handling) — plus the scoring-result validation suite, the payer rule graph, the live claim generator, and the Phase 3 live-eval harness (LLM-as-Judge batch judging).
+312 tests spanning all four agent layers: perception (claim consumer, NCCI gate, DLQ), reasoning (LLM scorer, calibration, noise-injection eval), action (tiered router, kill-switch store, PA pre-check), and feedback (drift sensors, denial clustering, outcome handling) — plus the scoring-result validation suite, the payer rule graph, the live claim generator, and the Phase 3 live-eval harness (LLM-as-Judge batch judging).
 
 ---
 
@@ -220,9 +220,9 @@ src/
 app/                  # Streamlit ops dashboard
 dbt/                  # staging + mart models over the warehouse
 docs/adrs/            # 8 architecture decision records
-snowflake/            # RAW-layer DDL
+snowflake/            # RAW-layer table definitions
 infra/                # Docker Compose (Kafka KRaft + Schema Registry)
-tests/                # 308 tests
+tests/                # 312 tests
 ```
 
 ---
@@ -234,7 +234,7 @@ make up          # Kafka + Schema Registry + UI (http://localhost:8080)
 cp .env.example .env && make install
 make producer    # start live claim generator
 make consumer    # start NCCI gate consumer
-make test        # 308 tests
+make test        # 312 tests
 ```
 
 Download real NCCI quarterly CSVs from CMS and place in `data/ncci/`. Seed files included for dev.

@@ -1,0 +1,95 @@
+# Copyright (c) 2026 Eric Grynspan. All rights reserved.
+"""
+Snowflake target, checked without an account: the loader's rows against the
+table definitions in snowflake/raw/, and the statements it sends.
+"""
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from src.config.settings import SnowflakeConfig
+from src.consumer.ncci_gate import NCCIGate
+from src.warehouse import snowflake_target
+from src.warehouse.load import KEYS, TABLES, build_rows, sample_payloads
+
+
+def _definitions() -> dict[str, dict[str, str]]:
+    """{table: {column: rest of its definition}} parsed from the DDL files."""
+    text = "\n".join(f.read_text(encoding="utf-8-sig") for f in snowflake_target.DDL_FILES)
+    text = re.sub(r"--[^\n]*", "", text)
+    found = {}
+    for name, body in re.findall(r"CREATE TABLE IF NOT EXISTS RAW\.(\w+) \((.*?)\n\)", text, re.S):
+        found[name] = dict(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s+([A-Z][^\n]*?),?\s*$", body, re.M))
+        found[name].pop("PRIMARY", None)
+    return found
+
+
+@pytest.fixture(scope="module")
+def rows():
+    gate = NCCIGate()
+    gate.load()
+    return build_rows(*sample_payloads(gate, n=600), gate)
+
+
+def test_ddl_declares_every_column_the_loader_writes():
+    ddl = _definitions()
+    for table, columns in TABLES.items():
+        assert set(columns) <= set(ddl[table]), table
+        variants = {name for name in columns if ddl[table][name].startswith("VARIANT")}
+        assert variants == set(columns) & snowflake_target.VARIANT_COLUMNS, table
+
+
+def test_loader_rows_satisfy_the_ddl_constraints(rows):
+    ddl = _definitions()
+    problems = set()
+    for table, columns in TABLES.items():
+        assert rows[table], table
+        for column in columns:
+            definition = ddl[table][column]
+            limit = re.match(r"VARCHAR\((\d+)\)", definition)
+            for row in rows[table]:
+                value = row.get(column)
+                if value is None and "NOT NULL" in definition:
+                    problems.add(f"{table}.{column} is null")
+                if limit and value is not None and len(str(value)) > int(limit.group(1)):
+                    problems.add(f"{table}.{column} longer than {limit.group(1)}")
+    assert not problems, sorted(problems)
+
+
+def test_load_merges_on_the_key_so_reruns_do_not_duplicate(rows):
+    sent: list[str] = []
+
+    class Cursor:
+        def execute(self, statement):
+            sent.append(statement)
+
+        def executemany(self, statement, params):
+            sent.append(statement)
+            assert all(len(p) == statement.count("%s") for p in params)
+
+    class Connection:
+        def execute_string(self, script):
+            assert "CREATE TABLE IF NOT EXISTS" in script
+
+        def cursor(self):
+            return Cursor()
+
+        def commit(self):
+            sent.append("COMMIT")
+
+    counts = snowflake_target.write(rows, TABLES, KEYS, connection=Connection())
+    assert counts["CLAIM_EVENTS"] == 600
+    merges = [s for s in sent if s.startswith("MERGE INTO")]
+    assert len(merges) == len(TABLES)
+    assert all(f"ON t.{KEYS[t]} = s.{KEYS[t]}" in m for t, m in zip(TABLES, merges))
+    assert not [s for s in sent if s.startswith("INSERT INTO") and "RAW.STAGE_" not in s]
+    assert sent[-1] == "COMMIT"
+
+
+def test_missing_credentials_fail_before_connecting(monkeypatch):
+    for name in ("ACCOUNT", "USER", "PASSWORD"):
+        monkeypatch.setattr(SnowflakeConfig, name, None)
+    with pytest.raises(RuntimeError, match="SNOWFLAKE_ACCOUNT"):
+        snowflake_target.connect()

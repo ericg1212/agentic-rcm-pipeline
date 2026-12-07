@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs topics status producer consumer install lint test snowflake-init scorer eval payer outcomes warehouse warehouse-sample dbt-build
+.PHONY: help up down restart logs topics status producer consumer install lint test snowflake-init scorer eval payer outcomes warehouse warehouse-snowflake warehouse-sample dbt-build
 
 COMPOSE_FILE = infra/docker-compose.yml
 PYTHON ?= python
@@ -71,6 +71,9 @@ outcomes:
 
 warehouse:
 	$(PYTHON) -m src.warehouse.load
+
+warehouse-snowflake:
+	$(PYTHON) -m src.warehouse.load --target snowflake
 
 warehouse-sample:
 	$(PYTHON) -m src.warehouse.load --sample
