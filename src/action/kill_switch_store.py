@@ -23,6 +23,7 @@ Why a compacted topic and not Redis or Snowflake:
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Protocol
@@ -75,14 +76,49 @@ class KafkaKillSwitchStore:
     """
     Compacted-topic-backed store (control.kill-switch).
 
-    Each replica consumes with a unique group.id from earliest so it always
-    reads the full compacted log — one message per key after compaction —
-    and converges on the current state without coordinating with peers.
+    Each replica reads the single partition from the beginning with a unique
+    group.id, so it converges on the current state without coordinating with
+    peers. The constructor does not return until that state is loaded: a
+    replica started after the switch tripped must not act before it knows.
     """
+
+    LOAD_TIMEOUT_S = 10.0
 
     def __init__(self, producer=None, consumer=None) -> None:
         self._producer = producer or self._build_producer()
         self._consumer = consumer or self._build_consumer()
+        self._pending: dict | None = self._load_current_state()
+
+    def _load_current_state(self) -> dict | None:
+        """Read to the end of the topic, or raise: unknown state is not "off"."""
+        from confluent_kafka import TopicPartition
+
+        from src.config.settings import KafkaConfig
+
+        partition = TopicPartition(KafkaConfig.TOPIC_KILL_SWITCH, 0)
+        _, end = self._consumer.get_watermark_offsets(partition, timeout=self.LOAD_TIMEOUT_S)
+        deadline = time.monotonic() + self.LOAD_TIMEOUT_S
+        latest: dict | None = None
+        while end > 0 and self._consumer.position([partition])[0].offset < end:
+            if time.monotonic() > deadline:
+                raise RuntimeError("kill-switch state not loaded; refusing to start")
+            latest = self._decode(self._consumer.poll(0.2)) or latest
+        return latest
+
+    @staticmethod
+    def _decode(msg) -> dict | None:
+        if msg is None:
+            return None
+        if msg.error():
+            log.warning("kill_switch_store_poll_error", error=msg.error().str())
+            return None
+        if msg.value() is None:
+            return None
+        try:
+            return json.loads(msg.value().decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as e:
+            log.warning("kill_switch_state_malformed", error=str(e))
+            return None
 
     def publish(self, active: bool, reason: str | None) -> None:
         from src.config.settings import KafkaConfig
@@ -93,25 +129,18 @@ class KafkaKillSwitchStore:
             key=STATE_KEY,
             value=json.dumps(state).encode("utf-8"),
         )
-        self._producer.flush(2.0)
+        if self._producer.flush(2.0):
+            log.error("kill_switch_publish_unacknowledged", **state)
+            return
         log.info("kill_switch_state_published", **state)
 
     def poll_latest(self) -> dict | None:
-        latest: dict | None = None
+        latest, self._pending = self._pending, None
         for _ in range(_MAX_DRAIN):
             msg = self._consumer.poll(0)
             if msg is None:
                 break
-            if msg.error():
-                log.warning("kill_switch_store_poll_error", error=msg.error().str())
-                continue
-            raw = msg.value()
-            if raw is None:
-                continue
-            try:
-                latest = json.loads(raw.decode("utf-8"))
-            except (ValueError, UnicodeDecodeError) as e:
-                log.warning("kill_switch_state_malformed", error=str(e))
+            latest = self._decode(msg) or latest
         return latest
 
     @staticmethod
@@ -128,32 +157,31 @@ class KafkaKillSwitchStore:
 
     @staticmethod
     def _build_consumer():
-        from confluent_kafka import Consumer
+        from confluent_kafka import OFFSET_BEGINNING, Consumer, TopicPartition
 
         from src.config.settings import KafkaConfig
 
         consumer = Consumer({
             "bootstrap.servers": KafkaConfig.BOOTSTRAP_SERVERS,
-            # Unique group per replica: every instance reads the full
-            # compacted log independently — no offset coordination needed
+            # Unique group per replica; partitions are assigned directly below
             "group.id": f"kill-switch-{uuid.uuid4()}",
-            "auto.offset.reset": "earliest",
             "enable.auto.commit": False,
         })
-        consumer.subscribe([KafkaConfig.TOPIC_KILL_SWITCH])
+        # assign, not subscribe: no rebalance delay before the first read
+        consumer.assign([TopicPartition(KafkaConfig.TOPIC_KILL_SWITCH, 0, OFFSET_BEGINNING)])
         return consumer
 
 
 def build_kill_switch():
     """
-    Factory for production construction sites. KILL_SWITCH_DISTRIBUTED=true
-    backs the switch with the compacted control topic; default stays
+    Factory for production construction sites. The switch is shared through the
+    compacted control topic by default; KILL_SWITCH_DISTRIBUTED=false keeps it
     in-process (tests, offline dev).
     """
     import os
 
     from src.action.kill_switch import KillSwitch
 
-    if os.getenv("KILL_SWITCH_DISTRIBUTED", "false").lower() == "true":
+    if os.getenv("KILL_SWITCH_DISTRIBUTED", "true").lower() == "true":
         return KillSwitch(store=KafkaKillSwitchStore())
     return KillSwitch()
