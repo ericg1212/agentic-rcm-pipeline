@@ -35,7 +35,7 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ---
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, calibrated confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 284 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 284 tests, CI green.
 
 ---
 
@@ -57,7 +57,7 @@ flowchart LR
     AO[("adjudications.outcomes<br/>payer ERA/835")]
     FB["Drift Monitor<br/>window 50 vs anchored baseline 100<br/>significant AND material drift<br/>fires kill-switch"]
     PRG[("PayerRuleGraph<br/>LCD/NCD cache<br/>PA Pre-Check")]
-    CAL["CalibrationMonitor<br/>Platt scaling + ECE<br/>FCA risk gate"]
+    CAL["CalibrationMonitor<br/>Platt scaling + ECE<br/>not yet wired to router"]
 
     G -->|Avro| K
     RC -->|quarterly edition| N
@@ -68,7 +68,7 @@ flowchart LR
     N -->|schema error| DLQ
     PRG -->|PA criteria| SC
     SC -->|LLM tool-use| AC
-    CAL -.->|calibrated score| SC
+    CAL -.->|planned| AR
     AC --> AR
     AR -->|pass / auto-correct| CLR
     AR -->|escalate / flag| HQ
@@ -118,8 +118,8 @@ Every scored claim logs its token usage and cost — the numbers above come from
 
 **Action & Safety**
 - Tiered router: holdout bypass → kill-switch → escalation gate → auto-correct gate → flag → pass
-- Auto-correct requires all three: LLM-recommended + calibrated confidence ≥ 0.92 + charge ≤ $500 — the conditions map directly to FCA liability elements
-- `CalibrationMonitor` (Platt scaling + ECE) corrects systematic over/under-confidence; the FCA risk gate blocks auto-correct below the calibrated floor
+- Auto-correct requires all three: LLM-recommended + model confidence ≥ 0.92 + charge ≤ $500 — the conditions map directly to FCA liability elements
+- `CalibrationMonitor` (Platt scaling + ECE) measures over/under-confidence and flags FCA risk; built and tested, not yet wired into the router
 - Scoring-result validation suite — score bounds, CARC membership, and action enum checks, with Great Expectations batch expectations and an inline fallback; unit-tested
 - Append-only audit trail by design: every action cites its governing rule; every scored claim records model and prompt version; escalations carry the full LLM rationale for human sign-off
 - Distributed kill-switch on a compacted control topic — activate anywhere, every replica degrades to flag-only within seconds
@@ -129,7 +129,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - Holdout lift calculator: intervention vs. control denial rates, absolute + relative lift, minimum-power guard before reporting
 - Drift monitor: rolling 50-outcome window vs. an anchored 100-outcome baseline; the kill-switch fires only when the shift is both statistically significant (two-proportion z-test) and material (>20% relative)
 - DBSCAN denial clustering surfaces recurring patterns that feed upstream prompt refinement
-- Dagster-invocable self-healing sensors detect denial-rate spikes and trigger automated re-scoring before human escalation
+- Self-healing sensor logic for denial-rate spikes and re-scoring before human escalation: built and tested, Dagster wiring planned
 - Streamlit ops dashboard: kill-switch control panel, action distribution, live lift, drift status
 
 ---
@@ -141,7 +141,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 | **Kafka over Kinesis / micro-batch** | Pre-submission interception needs event-time streaming with per-payer ordering; compacted topics enable zero-downtime rule hot-swaps | [ADR-001](docs/adrs/ADR-001-kafka-vs-alternatives.md) |
 | **Generated claims over DE-SynPUF / Synthea** | No public dataset carries claim-level denial codes, so the generator composes claims from rule seeds and Medicare-modeled weights | [ADR-002](docs/adrs/ADR-002-data-ground-truth.md) |
 | **Deterministic gate in front of the LLM** | The gate resolves most claims sub-millisecond; ambiguity and high-value failures pay the LLM call — measured p50 11.6s / p95 16.7s (design target was ~300ms per call, missed because the agent loop makes 2–3 sequential tool calls per claim) | [ADR-003](docs/adrs/ADR-003-latency-llm-gate.md) |
-| **Confidence-gated autonomy: 3-condition gate + Platt calibration** | Cited rule, calibrated confidence floor, and dollar ceiling map one-to-one onto FCA liability elements | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
+| **Confidence-gated autonomy: 3-condition gate** | Cited rule, confidence floor, and dollar ceiling map one-to-one onto FCA liability elements; Platt calibration is the planned next step | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
 | **Feedback & measurement: drift windows + provider-level holdout** | 50-outcome windows catch real drift without noise; cluster randomization keeps the control arm uncontaminated | [ADR-005](docs/adrs/ADR-005-feedback-and-measurement.md) |
 | **Payer rule intelligence: Snowflake + cache, PA in the tool loop** | Versioned storage for the audit trail, in-memory serving for the hot path, one LLM call for one complete risk picture | [ADR-006](docs/adrs/ADR-006-payer-rule-intelligence.md) |
 | **Delivery & control plane: at-least-once + compacted kill-switch topic** | One claim, one action via effect dedup; the single-lever guarantee survives horizontal scaling | [ADR-007](docs/adrs/ADR-007-delivery-and-control-plane.md) |
