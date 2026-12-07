@@ -9,6 +9,7 @@ same store — and deactivation must propagate the same way.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 from src.action.kill_switch import KillSwitch
 from src.action.kill_switch_store import (
@@ -53,9 +54,19 @@ class FakeConsumer:
 
     def __init__(self, messages=None):
         self.messages = list(messages or [])
+        self.read = 0
 
     def poll(self, timeout):
-        return self.messages.pop(0) if self.messages else None
+        if not self.messages:
+            return None
+        self.read += 1
+        return self.messages.pop(0)
+
+    def get_watermark_offsets(self, partition, timeout=None):
+        return 0, self.read + len(self.messages)
+
+    def position(self, partitions):
+        return [SimpleNamespace(offset=self.read)]
 
 
 # ------------------------------------------------------------------
@@ -154,6 +165,21 @@ class TestKafkaKillSwitchStore:
 # ------------------------------------------------------------------
 
 class TestFactory:
-    def test_default_is_process_local(self, monkeypatch):
+    def test_default_is_shared(self, monkeypatch):
         monkeypatch.delenv("KILL_SWITCH_DISTRIBUTED", raising=False)
+        monkeypatch.setattr(
+            "src.action.kill_switch_store.KafkaKillSwitchStore", InMemoryKillSwitchStore
+        )
+        assert build_kill_switch().status()["distributed"] is True
+
+    def test_can_be_kept_process_local(self, monkeypatch):
+        monkeypatch.setenv("KILL_SWITCH_DISTRIBUTED", "false")
         assert build_kill_switch().status()["distributed"] is False
+
+
+def test_replica_started_after_activation_knows_before_its_first_claim():
+    msgs = [FakeMessage(json.dumps({"active": True, "reason": "drift"}).encode())]
+    consumer = FakeConsumer(msgs)
+    store = KafkaKillSwitchStore(producer=FakeProducer(), consumer=consumer)
+    assert consumer.messages == []  # read during construction
+    assert KillSwitch(store=store).is_active is True

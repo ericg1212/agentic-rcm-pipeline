@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import streamlit as st
 
 from src.action.audit import AppendOnlyAuditLog, AuditRecord
+from src.action.kill_switch import KillSwitch
 from src.action.kill_switch_store import build_kill_switch
 from src.feedback.drift_monitor import DriftMonitor
 from src.feedback.lift_calculator import LiftCalculator
@@ -139,7 +140,7 @@ def main() -> None:
 
     store = _build_demo_store() if DEMO_MODE else AdjudicationOutcomeStore()
     audit_log = _build_demo_audit_log() if DEMO_MODE else AppendOnlyAuditLog()
-    kill_switch = build_kill_switch()
+    kill_switch = KillSwitch() if DEMO_MODE else build_kill_switch()
     lift_calc = LiftCalculator(store)
     drift_monitor = DriftMonitor(store, kill_switch)
 
