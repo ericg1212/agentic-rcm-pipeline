@@ -10,7 +10,7 @@
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/compose/)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
 
-![pytest](https://img.shields.io/badge/pytest-306%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-308%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
 ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-%240.012%20live-22c55e?style=flat-square)
 ![Break-even](https://img.shields.io/badge/API%20break--even-1%20denial%20%3D%20~12.6K%20claims-d97706?style=flat-square)
 ![LLM Touch Rate](https://img.shields.io/badge/LLM%20touch%20rate-~12--15%25-8b5cf6?style=flat-square)
@@ -22,8 +22,8 @@
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
 | **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use handles the rest at $0.0119/claim (measured live), tested against a 10% holdout. |
-| **Stack** | Kafka (KRaft) · Python · Claude tool-use · dbt · DuckDB |
-| **Verify** | 306 tests · CI + CodeQL green · `make install && make test` |
+| **Stack** | Kafka (KRaft) · Python · Claude tool-use · Dagster · dbt · DuckDB |
+| **Verify** | 308 tests · CI + CodeQL green · `make install && make test` |
 
 **By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
@@ -35,7 +35,7 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ---
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 306 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 308 tests, CI green.
 
 ---
 
@@ -136,7 +136,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - Holdout lift calculator: intervention vs. control denial rates, absolute + relative lift, minimum-power guard before reporting
 - Drift monitor: rolling 50-outcome window vs. an anchored 100-outcome baseline; the kill-switch fires only when the shift is both statistically significant (two-proportion z-test) and material (>20% relative)
 - DBSCAN denial clustering surfaces recurring patterns that feed upstream prompt refinement
-- Self-healing sensor logic for denial-rate spikes and re-scoring before human escalation, built and tested (scheduling is on the roadmap)
+- Dagster: hourly warehouse asset job (load, then dbt build) and a self-healing sensor for denial-rate spikes that runs when new outcomes arrive, before human escalation
 - Streamlit ops dashboard: shared kill-switch control, action distribution, lift and drift, read from the topics (demo mode available)
 
 ---
@@ -195,10 +195,10 @@ The generator composes novel claim events from these seeds; every rule-based den
 ## Testing
 
 ```bash
-make test        # 306 tests
+make test        # 308 tests
 ```
 
-306 tests spanning all four agent layers: perception (claim consumer, NCCI gate, DLQ), reasoning (LLM scorer, calibration, noise-injection eval), action (tiered router, kill-switch store, PA pre-check), and feedback (drift sensors, denial clustering, outcome handling) — plus the scoring-result validation suite, the payer rule graph, the live claim generator, and the Phase 3 live-eval harness (LLM-as-Judge batch judging).
+308 tests spanning all four agent layers: perception (claim consumer, NCCI gate, DLQ), reasoning (LLM scorer, calibration, noise-injection eval), action (tiered router, kill-switch store, PA pre-check), and feedback (drift sensors, denial clustering, outcome handling) — plus the scoring-result validation suite, the payer rule graph, the live claim generator, and the Phase 3 live-eval harness (LLM-as-Judge batch judging).
 
 ---
 
@@ -214,7 +214,7 @@ src/
 ├── intelligence/     # payer rule graph + LCD/NCD ingestion
 ├── eval/             # noise-injection evaluation harness
 ├── validation/       # scoring-result validation suite (Great Expectations batch checks + inline fallback)
-├── dagster_jobs/     # self-healing sensor logic (no Dagster dependency yet)
+├── dagster_jobs/     # warehouse asset job, hourly schedule, self-healing sensor
 ├── schemas/          # Avro schemas (claims.raw)
 └── config/           # typed settings
 app/                  # Streamlit ops dashboard
@@ -222,7 +222,7 @@ dbt/                  # staging + mart models over the warehouse
 docs/adrs/            # 8 architecture decision records
 snowflake/            # RAW-layer DDL
 infra/                # Docker Compose (Kafka KRaft + Schema Registry)
-tests/                # 306 tests
+tests/                # 308 tests
 ```
 
 ---
@@ -234,7 +234,7 @@ make up          # Kafka + Schema Registry + UI (http://localhost:8080)
 cp .env.example .env && make install
 make producer    # start live claim generator
 make consumer    # start NCCI gate consumer
-make test        # 306 tests
+make test        # 308 tests
 ```
 
 Download real NCCI quarterly CSVs from CMS and place in `data/ncci/`. Seed files included for dev.
