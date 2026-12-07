@@ -4,7 +4,7 @@ Layer 2 — Noise injection eval harness.
 
 Proves LLM lift over the deterministic NCCI gate on dirty claims.
 
-THE KEY INSIGHT (own this cold):
+THE KEY INSIGHT:
 The NCCI gate is a lookup: it checks procedure-procedure bundling (PTP) and unit
 limits (MUE). It has NO visibility into diagnosis codes. A claim with a procedure
 that requires a specific diagnosis for medical necessity will PASS the gate cleanly —

@@ -1,7 +1,11 @@
 rcm_prevention:
-  target: dev
+  target: local
   outputs:
-    dev:
+    local:          # default: builds on the DuckDB file written by `make warehouse`
+      type: duckdb
+      path: ../warehouse/rcm.duckdb
+      threads: 4
+    snowflake:      # table definitions in snowflake/raw/
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
       user: "{{ env_var('SNOWFLAKE_USER') }}"
@@ -11,4 +15,3 @@ rcm_prevention:
       warehouse: COMPUTE_WH
       schema: STAGING
       threads: 4
-      client_session_keep_alive: false

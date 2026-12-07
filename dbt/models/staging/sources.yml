@@ -2,7 +2,6 @@ version: 2
 
 sources:
   - name: raw
-    database: RCM_PREVENTION
     schema: RAW
     description: "Append-only event stores from the live pipeline. No updates or deletes."
     tables:
@@ -48,6 +47,12 @@ sources:
         columns:
           - name: ACTION_ID
             tests: [unique, not_null]
+
+      - name: payer_rules
+        description: "Coverage rules loaded from the LCD seed file."
+
+      - name: denial_clusters
+        description: "DBSCAN output over denied claims."
 
       - name: ADJUDICATION_OUTCOMES
         description: "Post-adjudication feedback, delayed 30-90 days."

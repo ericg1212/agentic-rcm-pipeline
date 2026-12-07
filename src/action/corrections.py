@@ -2,8 +2,6 @@
 """
 Layer 3 — Auto-correction handlers.
 
-INTERVIEW-CRITICAL: own this cold.
-
 Only modifier additions are auto-correctable in v1. The decision criterion:
   - Adding a missing bypass modifier is a paperwork fix with zero financial impact.
     It does not change the billed amount — it only clarifies that two procedures

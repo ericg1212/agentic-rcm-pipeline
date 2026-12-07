@@ -2,7 +2,7 @@
 -- Written nightly by src/feedback/cluster_analyzer.py DenialClusterAnalyzer.
 -- is_new_pattern = cluster first appeared in the last 7 days (emerging denial pattern).
 -- CLUSTER_ID=-1 = noise (outlier claims that don't form a pattern).
--- Interview story: new patterns detected here re-enter the rule graph via rules.control Kafka topic.
+-- New patterns detected here are meant to re-enter the rule graph via rules.control Kafka topic.
 {{
     config(
         materialized='table',
@@ -21,7 +21,7 @@ SELECT
     MAX(analyzed_at)                                                AS last_seen,
     -- New pattern: cluster appeared within the last 7 days
     CASE
-        WHEN MIN(analyzed_at) >= DATEADD('day', -7, CURRENT_TIMESTAMP())
+        WHEN MIN(analyzed_at) >= {{ dbt.dateadd('day', -7, 'current_timestamp') }}
          AND cluster_id != -1
         THEN TRUE ELSE FALSE
     END                                                             AS is_new_pattern,

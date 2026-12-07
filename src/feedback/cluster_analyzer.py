@@ -12,11 +12,11 @@ rules.control Kafka topic (already provisioned in Layer 1) with
 event_type="new_denial_pattern". This re-enters the rule graph ingestion
 pipeline — closing the loop from outcome observation back to prevention.
 
-Interview frame: "Denial patterns discovered in Layer 4 automatically
+Design intent: denial patterns discovered in Layer 4 automatically
 re-enter the rule graph through the rules.control topic — the same control
 plane provisioned in Layer 1. That's the full feedback loop: pre-submission
 prevention → outcome tracking → pattern clustering → rule graph update →
-back to pre-submission."
+back to pre-submission.
 
 ADR: DBSCAN over K-means because K-means requires specifying k. Emerging
 patterns by definition have unknown count — DBSCAN discovers it.

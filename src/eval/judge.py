@@ -5,7 +5,7 @@ Phase 3 — LLM-as-Judge eval harness (ADR-008).
 Grades every scorer recommendation against a fixed rubric using an independent
 judge model, run through the Message Batches API at 50% off token pricing.
 
-JUDGE INDEPENDENCE (own this cold):
+JUDGE INDEPENDENCE:
 The judge sees the claim, the gate decision, the scorer's OUTPUT, and the
 governing rule text fetched DETERMINISTICALLY from the same seed policies the
 scorer's tools read. It never sees the scorer's tool-call trace or reasoning

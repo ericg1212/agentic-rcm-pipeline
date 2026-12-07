@@ -56,7 +56,7 @@ Implemented the candidate fix above: `_validate()` now rejects any `risk_score >
 |---|---|
 | Fallback rate | 33.3% (6/18) — up from the 2.3% baseline (7/300); expected, since this fix converts a class of silent bad-data writes into visible, safe fallbacks |
 | Null-CARC-at-high-risk violations caught | 5/18 (27.8%) — consistent with the ~1/3 baseline rate. The prompt rewrite alone did not measurably reduce the model's underlying tendency to null the field at high risk |
-| Contract-violating records reaching Snowflake | **0** — every violation was caught live and routed to the gate-derived deterministic fallback |
+| Contract-violating records reaching downstream consumers | **0** — every violation was caught live and routed to the gate-derived deterministic fallback |
 
 **What this shows:** the fix doesn't rely on having taught the model better behavior — it didn't need to. The deterministic layer catches the violation regardless of model compliance, the same "structural enforcement over sampling trust" principle already used for the CARC-enum and action-enum checks. The trade made explicitly: a higher fallback rate in exchange for zero contract violations in the audit trail. (n=18 here vs. n=300 for the Jul 15 baseline — directionally consistent, not a like-for-like statistical comparison; a larger re-run would tighten this.)
 

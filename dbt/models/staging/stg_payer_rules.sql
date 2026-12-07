@@ -25,8 +25,8 @@ SELECT
     EXPIRATION_DATE                                                  AS expiration_date,
     -- Active rule: effective today and not yet expired
     CASE
-        WHEN EFFECTIVE_DATE <= CURRENT_DATE()
-         AND (EXPIRATION_DATE IS NULL OR EXPIRATION_DATE > CURRENT_DATE())
+        WHEN EFFECTIVE_DATE <= CURRENT_DATE
+         AND (EXPIRATION_DATE IS NULL OR EXPIRATION_DATE > CURRENT_DATE)
         THEN TRUE ELSE FALSE
     END                                                             AS is_active,
     INGESTED_AT                                                     AS ingested_at,

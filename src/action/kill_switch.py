@@ -2,8 +2,6 @@
 """
 Layer 3 — Autonomous kill-switch.
 
-INTERVIEW-CRITICAL: own this cold.
-
 When active, the kill-switch drops ALL claims to FLAG regardless of LLM score or
 confidence. No auto-corrections fire. This is the FCA and "goes rogue" defense:
 the system has a single lever that instantly reverts to full human review.

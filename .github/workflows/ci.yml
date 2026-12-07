@@ -43,3 +43,16 @@ jobs:
       - name: pip-audit
         # Audit the installed environment — avoids build-from-source failures on sdist-only packages
         run: pip-audit
+
+  warehouse:
+    name: Warehouse build (dbt on DuckDB)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-warehouse.txt
+      - run: python -m src.warehouse.load --sample
+      - run: cp dbt/profiles.yml.example dbt/profiles.yml && cd dbt && dbt build --profiles-dir .

@@ -123,6 +123,8 @@ COMMENT ON TABLE RAW.ACTION_LOG IS 'Autonomy audit log, append-only by design. E
 CREATE TABLE IF NOT EXISTS RAW.ADJUDICATION_OUTCOMES (
     OUTCOME_ID             VARCHAR(36)     NOT NULL,
     CLAIM_ID               VARCHAR(36)     NOT NULL,
+    PAYER_ID               VARCHAR(50),
+    ARM                    VARCHAR(20),              -- holdout | intervention | deterministic
     ADJUDICATED_AT         TIMESTAMP_NTZ   NOT NULL,
     RECEIVED_AT            TIMESTAMP_NTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP(),
     PAYER_ADJUDICATION     VARCHAR(20)     NOT NULL,  -- approved | denied | partial

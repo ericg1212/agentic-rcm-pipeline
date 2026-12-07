@@ -73,7 +73,6 @@ class AdjudicationConsumer:
         signal.signal(signal.SIGTERM, self._shutdown)
 
         log.info("adjudication_consumer_started", topic=KafkaConfig.TOPIC_ADJUDICATIONS)
-        processed = 0
 
         while self._running:
             try:
@@ -88,20 +87,22 @@ class AdjudicationConsumer:
                 if raw is None:
                     continue
 
-                outcome = self._parse(raw)
-                if outcome is not None:
-                    self._store.record_outcome(outcome)
-                    processed += 1
-
-                    if processed % DRIFT_CHECK_INTERVAL == 0:
-                        self._drift_monitor.check_drift()
-
-                    if processed % 500 == 0:
-                        result = self._lift_calculator.calculate()
-                        log.info("lift_snapshot", summary=result.summary())
+                self.handle(raw)
 
             except Exception as e:
                 log.error("adjudication_consumer_error", error=str(e), exc_info=True)
+
+    def handle(self, raw: bytes) -> None:
+        """Record one outcome; check drift every 50 and log lift every 500."""
+        outcome = self._parse(raw)
+        if outcome is None:
+            return
+        self._store.record_outcome(outcome)
+        processed = len(self._store)
+        if processed % DRIFT_CHECK_INTERVAL == 0:
+            self._drift_monitor.check_drift()
+        if processed % 500 == 0:
+            log.info("lift_snapshot", summary=self._lift_calculator.calculate().summary())
 
     @property
     def outcome_store(self) -> AdjudicationOutcomeStore:

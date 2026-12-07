@@ -2,9 +2,7 @@
 """
 Layer 2 — Claude API reasoning core.
 
-INTERVIEW-CRITICAL: own this cold.
-
-Agentic tool-use pattern (the "why not just rules?" answer):
+Agentic tool-use pattern (what rules alone cannot do):
   1. Build claim + gate context message
   2. Claude calls lookup tools to retrieve policy context (optional)
   3. We execute each tool call and return results

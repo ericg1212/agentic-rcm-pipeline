@@ -1,0 +1,6 @@
+# Local warehouse: loader + dbt on DuckDB (CI job "warehouse")
+-r requirements-layer4.txt
+-r requirements-phase2.txt
+duckdb>=1.5.1
+dbt-core>=1.11,<1.12
+dbt-duckdb>=1.10.1
