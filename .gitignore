@@ -35,6 +35,9 @@ dbt/logs/
 dbt/.user.yml
 dbt/profiles.yml
 
+# Local warehouse
+/warehouse/
+
 # Snowflake
 *.p8
 snowflake/connector/connector_config.json

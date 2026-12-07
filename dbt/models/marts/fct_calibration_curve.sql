@@ -12,12 +12,12 @@
 WITH scored_with_outcomes AS (
     SELECT
         s.claim_id,
-        s.confidence,
-        CASE WHEN o.outcome = 'denied' THEN 1 ELSE 0 END   AS is_denied
+        s.llm_confidence                                    AS confidence,
+        CASE WHEN o.payer_adjudication = 'denied' THEN 1 ELSE 0 END   AS is_denied
     FROM {{ ref('fct_claim_risk_scores') }}                  AS s
-    INNER JOIN {{ source('raw', 'adjudication_outcomes') }}  AS o
+    INNER JOIN {{ source('raw', 'ADJUDICATION_OUTCOMES') }}  AS o
         ON s.claim_id = o.claim_id
-    WHERE o.outcome IS NOT NULL
+    WHERE o.payer_adjudication IS NOT NULL
 ),
 
 deciled AS (

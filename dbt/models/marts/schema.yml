@@ -27,6 +27,6 @@ models:
               values: ["holdout", "intervention", "deterministic"]
       - name: final_risk_score
         tests:
-          - dbt_utils.accepted_range:
+          - accepted_range:
               min_value: 0
               max_value: 100

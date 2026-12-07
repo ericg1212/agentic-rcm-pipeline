@@ -5,7 +5,7 @@ Layer 1 — Deterministic NCCI Gate.
 Applies NCCI PTP (Procedure-to-Procedure) and MUE (Medically Unlikely Edit) checks
 against a loaded ruleset before the LLM is ever called.
 
-Gate routing logic (the interview-critical design decision):
+Gate routing logic (the central design decision):
   PASS      → claim clears all NCCI checks; no LLM needed; route to clearinghouse
   HARD_FAIL → clear deterministic violation with no valid bypass modifier; flag + CARC;
               LLM may still be called for rationale enrichment on high-value claims

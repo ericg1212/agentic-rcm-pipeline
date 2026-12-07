@@ -182,6 +182,19 @@ def _audit_event(decision: ActionDecision, score: ScoringResult) -> dict:
         "USED_FALLBACK": score.used_fallback,
         "COST_USD": score.cost_usd,
         "CORRECTED_CLAIM": decision.corrected_claim,
+        "SCORING": {
+            "SCORED_AT": score.scored_at.isoformat(),
+            "NCCI_EDIT_VERSION": score.ncci_edit_version,
+            "RISK_SCORE": score.risk_score_norm,
+            "CONFIDENCE": score.confidence,
+            "PREDICTED_DENIAL_CODE": score.predicted_denial_code,
+            "DRIVING_FIELDS": score.driving_fields,
+            "RECOMMENDED_ACTION": score.recommended_action,
+            "RATIONALE": score.rationale,
+            "LATENCY_MS": score.latency_ms,
+            "INPUT_TOKENS": score.input_tokens,
+            "OUTPUT_TOKENS": score.output_tokens,
+        },
     }
 
 

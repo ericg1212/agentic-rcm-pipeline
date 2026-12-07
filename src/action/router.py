@@ -2,8 +2,6 @@
 """
 Layer 3 — Autonomous Action Router.
 
-INTERVIEW-CRITICAL: own this cold.
-
 Tiered confidence-gated autonomy (the routing decision tree):
 
   1. Holdout bypass    — holdout claims skip action entirely (control arm integrity)

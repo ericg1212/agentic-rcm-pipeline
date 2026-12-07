@@ -21,7 +21,7 @@ and Layer 1/2 rule graph refresh. It runs on a configurable polling cadence
     Why:     False positives on kill-switch cost pipeline throughput.
              Alert first; sensor re-evaluates on next tick.
 
-Interview frame:
+Design intent:
   "Self-healing before alerting" — the sensor resolves known recoverable
   failure modes (stale rules) autonomously. Unknown failures immediately
   escalate to human review. The kill-switch is always the escape hatch.

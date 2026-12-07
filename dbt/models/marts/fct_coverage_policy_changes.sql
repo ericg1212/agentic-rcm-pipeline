@@ -1,5 +1,5 @@
 -- fct_coverage_policy_changes: tracks coverage policy version history per HCPCS code.
--- Interview story: "We version every rule update — first seen, last changed, change count."
+-- Every rule update is versioned: first seen, last changed, change count.
 -- Answers: which LCDs changed in the last 30 days? Which procedures have unstable coverage?
 {{
     config(
@@ -53,7 +53,7 @@ SELECT
     MAX_BY(typical_denial_code, ingested_at)                        AS current_denial_code,
     -- Flag: did this rule change in the last 30 days?
     CASE
-        WHEN MAX(ingested_at) >= DATEADD('day', -30, CURRENT_TIMESTAMP())
+        WHEN MAX(ingested_at) >= {{ dbt.dateadd('day', -30, 'current_timestamp') }}
          AND COUNT(DISTINCT coverage_status) > 1
         THEN TRUE ELSE FALSE
     END                                                             AS changed_last_30d,

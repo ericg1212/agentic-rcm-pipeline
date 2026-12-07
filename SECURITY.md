@@ -19,7 +19,7 @@ Include: description, reproduction steps, and potential impact. You will receive
 
 ## Security Controls (v1)
 
-- No PHI in any data file, log, or Snowflake table
+- No PHI in any data file, log, or warehouse table
 - Secrets via environment variables only (`.env`, never committed)
 - S3: Block Public Access enabled on all buckets, AES-256 at rest
 - Snowflake: role-based access, ACCOUNTADMIN only for DDL

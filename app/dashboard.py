@@ -18,6 +18,7 @@ or query RAW/MART tables in Snowflake.
 from __future__ import annotations
 
 import os
+import json
 import random
 import sys
 from datetime import datetime, timedelta, timezone
@@ -31,8 +32,10 @@ import streamlit as st
 from src.action.audit import AppendOnlyAuditLog, AuditRecord
 from src.action.kill_switch import KillSwitch
 from src.action.kill_switch_store import build_kill_switch
+from src.config.settings import KafkaConfig
 from src.feedback.drift_monitor import DriftMonitor
 from src.feedback.lift_calculator import LiftCalculator
+from src.warehouse.topics import read_topic
 from src.feedback.outcome_store import AdjudicationOutcomeStore, OutcomeRecord
 
 DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() == "true"
@@ -125,6 +128,21 @@ def _build_demo_audit_log(n: int = 200, seed: int = 42) -> AppendOnlyAuditLog:
     return log
 
 
+def _load_live() -> tuple[AdjudicationOutcomeStore, AppendOnlyAuditLog]:
+    """Rebuild the outcome store and audit view from the topics."""
+    store, audit_log = AdjudicationOutcomeStore(), AppendOnlyAuditLog()
+
+    def decode(msg):
+        return json.loads(msg.value().decode("utf-8"))
+
+    for outcome in read_topic(KafkaConfig.TOPIC_ADJUDICATIONS, decode):
+        store.record_outcome(OutcomeRecord(**outcome))
+    for event in read_topic(KafkaConfig.TOPIC_CLAIMS_ACTIONS, decode):
+        if "ACTION_ID" in event:
+            audit_log.append(AuditRecord(**{name: event.get(name.upper()) for name in AuditRecord.__annotations__}))
+    return store, audit_log
+
+
 # ---------------------------------------------------------------------------
 # Page layout
 # ---------------------------------------------------------------------------
@@ -138,11 +156,12 @@ def main() -> None:
 
     _require_auth()
 
-    store = _build_demo_store() if DEMO_MODE else AdjudicationOutcomeStore()
-    audit_log = _build_demo_audit_log() if DEMO_MODE else AppendOnlyAuditLog()
+    store, audit_log = (_build_demo_store(), _build_demo_audit_log()) if DEMO_MODE else _load_live()
     kill_switch = KillSwitch() if DEMO_MODE else build_kill_switch()
     lift_calc = LiftCalculator(store)
-    drift_monitor = DriftMonitor(store, kill_switch)
+    # Display only. The outcome consumer owns tripping the shared switch; giving the
+    # dashboard the same one would re-trip it on every refresh after a manual reset.
+    drift_monitor = DriftMonitor(store, KillSwitch())
 
     # Sidebar — kill-switch + pipeline status
     with st.sidebar:

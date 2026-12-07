@@ -21,4 +21,3 @@
 - [ ] ADR written for any new architectural decision
 - [ ] No secrets or PHI in diff
 - [ ] `ruff` and `bandit` pass locally
-- [ ] Ownership gate passed (can explain cold + defend tradeoff)

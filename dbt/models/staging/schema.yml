@@ -15,7 +15,7 @@ models:
       - name: submitted_charge_usd
         tests:
           - not_null
-          - dbt_utils.accepted_range:
+          - accepted_range:
               min_value: 0
 
   - name: stg_llm_scoring_results
@@ -28,7 +28,7 @@ models:
       - name: risk_score
         tests:
           - not_null
-          - dbt_utils.accepted_range:
+          - accepted_range:
               min_value: 0
               max_value: 100
       - name: recommended_action

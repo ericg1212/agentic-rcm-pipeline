@@ -147,7 +147,7 @@ class DLQConsumer:
             return KafkaConfig.TOPIC_CLAIMS_SCORED
         # HARD_FAIL: high-value claims get LLM rationale; low-value get deterministic flag
         charge = float(claim.get("submitted_charge", "0") or "0")
-        if charge > GateConfig.LLM_RISK_THRESHOLD * 1000:
+        if charge > GateConfig.HIGH_VALUE_CHARGE_USD:
             return KafkaConfig.TOPIC_CLAIMS_SCORED
         return KafkaConfig.TOPIC_CLAIMS_ACTIONS
 

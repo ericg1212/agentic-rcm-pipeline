@@ -2,7 +2,7 @@
 """
 Kill-switch state distribution — compacted Kafka control topic.
 
-INTERVIEW-CRITICAL: own this cold. See ADR-007.
+See ADR-007.
 
 The FCA "single lever" guarantee only holds if every consumer replica sees
 the same switch state. v1 kept state in-process — true for one process,
@@ -91,13 +91,20 @@ class KafkaKillSwitchStore:
 
     def _load_current_state(self) -> dict | None:
         """Read to the end of the topic, or raise: unknown state is not "off"."""
-        from confluent_kafka import TopicPartition
+        from confluent_kafka import KafkaException, TopicPartition
 
         from src.config.settings import KafkaConfig
 
         partition = TopicPartition(KafkaConfig.TOPIC_KILL_SWITCH, 0)
-        _, end = self._consumer.get_watermark_offsets(partition, timeout=self.LOAD_TIMEOUT_S)
         deadline = time.monotonic() + self.LOAD_TIMEOUT_S
+        while True:
+            try:
+                _, end = self._consumer.get_watermark_offsets(partition, timeout=self.LOAD_TIMEOUT_S)
+                break
+            except KafkaException as e:  # a broker that just started may not know the partition yet
+                if time.monotonic() > deadline:
+                    raise RuntimeError("kill-switch state not loaded; refusing to start") from e
+                time.sleep(0.5)
         latest: dict | None = None
         while end > 0 and self._consumer.position([partition])[0].offset < end:
             if time.monotonic() > deadline:

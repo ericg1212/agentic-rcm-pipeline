@@ -1,4 +1,4 @@
-.PHONY: help up down restart logs topics status producer consumer install lint test snowflake-init scorer eval dbt-run dbt-test
+.PHONY: help up down restart logs topics status producer consumer install lint test snowflake-init scorer eval payer outcomes warehouse warehouse-sample dbt-build
 
 COMPOSE_FILE = infra/docker-compose.yml
 PYTHON ?= python
@@ -63,13 +63,24 @@ scorer:
 eval:
 	$(PYTHON) -c "from src.eval.noise_injection import run_noise_injection_eval; print('eval module loaded')"
 
-dbt-run:
-	cd dbt && dbt run --profiles-dir .
+payer:
+	$(PYTHON) -m src.feedback.payer_responder
 
-dbt-test:
-	cd dbt && dbt test --profiles-dir .
+outcomes:
+	$(PYTHON) -m src.feedback.adjudication_consumer
+
+warehouse:
+	$(PYTHON) -m src.warehouse.load
+
+warehouse-sample:
+	$(PYTHON) -m src.warehouse.load --sample
+
+dbt/profiles.yml:
+	cp dbt/profiles.yml.example dbt/profiles.yml
+
+dbt-build: dbt/profiles.yml
+	cd dbt && dbt build --profiles-dir .
 
 snowflake-init:
 	@echo "Run the DDL in Snowflake Worksheets:"
 	@echo "  File: snowflake/raw/ddl.sql"
-	@echo "  Account: gl20220 (app.snowflake.com/ca-central-1.aws/gl20220)"
