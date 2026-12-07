@@ -4,7 +4,7 @@ Payer Rule Intelligence Graph — Phase 2, Component 1.
 
 In-memory rule cache over RAW.PAYER_RULES (Snowflake). Loaded at startup
 from the Snowflake table; falls back to seed JSON for offline/test use.
-Dagster daily sensor triggers reload via reload().
+reload() is the hook for a future scheduled refresh.
 
 Lookup chain: payer_id → state_codes (payer_registry.json)
               → contractor_id (mac_jurisdiction.json)
@@ -58,8 +58,8 @@ class PayerRuleGraph:
     NCD entries are stored under contractor_id=None so they are always
     accessible as a fallback regardless of jurisdiction.
 
-    Thread-safety: single-threaded consumer model — reload() is called by
-    the Dagster daily sensor between processing windows, not mid-stream.
+    Thread-safety: single-threaded consumer model — reload() is meant to be called by
+    a scheduled job between processing windows, not mid-stream.
     """
 
     def __init__(self) -> None:
@@ -121,7 +121,7 @@ class PayerRuleGraph:
         log.info("rule_graph.loaded_from_seed", hcpcs_codes=len(self._rules), total_rules=total)
 
     def reload(self) -> None:
-        """Hot-reload from seed (production: from Snowflake). Called by Dagster daily sensor."""
+        """Hot-reload from seed (production: from Snowflake). Not yet scheduled."""
         self.load_from_seed()
         log.info("rule_graph.reloaded")
 

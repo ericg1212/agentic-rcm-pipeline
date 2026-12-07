@@ -41,6 +41,8 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ## Architecture
 
+> **Wiring status:** the Kafka consumer runs the rules gate and publishes to `claims.scored`. The LLM scorer runs from the validation scripts, and the action router and audit log are exercised by tests. No service consumes `claims.scored` yet.
+
 ```mermaid
 flowchart LR
     G["Live Claim Generator<br/>CMS 2024 distributions<br/>Poisson arrival - 35% dirty"]
@@ -50,7 +52,7 @@ flowchart LR
     SC[("claims.scored")]
     AC[("claims.actions")]
     DLQ["DLQ<br/>schema violations"]
-    RC[("rules.control<br/>compacted, hot-swap")]
+    RC[("rules.control<br/>compacted")]
     AR{"Action Router<br/>holdout bypass<br/>auto-correct / escalate"}
     AUDIT[("Audit Log<br/>append-only, rule_cited")]
     HQ["Human Queue<br/>escalation + rationale"]
@@ -109,7 +111,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 
 **LLM Scoring**
 - 6-tool LLM loop (NCCI edit lookup, LCD policy, modifier check, payer history, payer rules, PA pre-check) with strict tool schemas, bounded retry, and a deterministic fallback
-- `PayerRuleGraph` in-memory LCD/NCD cache backed by Snowflake `RAW.PAYER_RULES` — sub-10ms rule retrieval, daily LCD / weekly NCD ingestion
+- `PayerRuleGraph` in-memory LCD/NCD cache backed by Snowflake `RAW.PAYER_RULES` — sub-10ms rule retrieval, with ingestion functions for daily LCD / weekly NCD refresh (not yet scheduled)
 - PA pre-check surfaces prior-auth risk (CARC CO-197) at point of scoring, governed by CMS-0057-F
 - CARC enum enforced at the schema boundary — hallucinated denial codes rejected before scoring
 - Noise-injection eval proves LLM lift live: 18/18 wrong-diagnosis claims that passed the deterministic gate (diagnosis-blind by design) were recovered by the live model via LCD policy lookup — 100% recovery, measured 2026-07-15
@@ -117,7 +119,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - dbt staging + `fct_claim_risk_scores` mart, keyed by holdout / intervention / deterministic cohort
 
 **Action & Safety**
-- Tiered router: holdout bypass → kill-switch → escalation gate → auto-correct gate → flag → pass
+- Tiered router: holdout bypass → kill-switch → escalation gate → auto-correct gate → flag → pass (built and tested; not yet attached to the streaming path)
 - Auto-correct requires all three: LLM-recommended + model confidence ≥ 0.92 + charge ≤ $500 — the conditions map directly to FCA liability elements
 - `CalibrationMonitor` (Platt scaling + ECE) measures over/under-confidence and flags FCA risk; built and tested, not yet wired into the router
 - Scoring-result validation suite — score bounds, CARC membership, and action enum checks, with Great Expectations batch expectations and an inline fallback; unit-tested
@@ -138,7 +140,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 
 | Decision | Why | ADR |
 |---|---|---|
-| **Kafka over Kinesis / micro-batch** | Pre-submission interception needs event-time streaming with per-payer ordering; compacted topics enable zero-downtime rule hot-swaps | [ADR-001](docs/adrs/ADR-001-kafka-vs-alternatives.md) |
+| **Kafka over Kinesis / micro-batch** | Pre-submission interception needs event-time streaming with per-payer ordering; compacted topics support rule hot-swaps (consumer reload not yet built) | [ADR-001](docs/adrs/ADR-001-kafka-vs-alternatives.md) |
 | **Generated claims over DE-SynPUF / Synthea** | No public dataset carries claim-level denial codes, so the generator composes claims from rule seeds and Medicare-modeled weights | [ADR-002](docs/adrs/ADR-002-data-ground-truth.md) |
 | **Deterministic gate in front of the LLM** | The gate resolves most claims sub-millisecond; ambiguity and high-value failures pay the LLM call — measured p50 11.6s / p95 16.7s (design target was ~300ms per call, missed because the agent loop makes 2–3 sequential tool calls per claim) | [ADR-003](docs/adrs/ADR-003-latency-llm-gate.md) |
 | **Confidence-gated autonomy: 3-condition gate** | Cited rule, confidence floor, and dollar ceiling map one-to-one onto FCA liability elements; Platt calibration is the planned next step | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
@@ -159,7 +161,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 
 | Layer | Technology | Role |
 |---|---|---|
-| Streaming | Apache Kafka 3.8.0 (KRaft — no ZooKeeper) | Event-time claim interception, per-payer ordering; compacted control topics for rule hot-swap + kill-switch |
+| Streaming | Apache Kafka 3.8.0 (KRaft — no ZooKeeper) | Event-time claim interception, per-payer ordering; compacted control topics for kill-switch state (rule hot-swap planned) |
 | LLM | Anthropic API (`claude-sonnet-5`) · tool-use · strict schemas · prompt caching | 6-tool scoring loop for ambiguous and high-value claims behind the deterministic gate |
 | Warehouse | Snowflake (RAW → STAGING → MART) | Append-only audit tables, versioned payer rules, LLM usage log |
 | Transform | dbt | Staging + `fct_claim_risk_scores` mart, keyed by holdout / intervention / deterministic cohort |
@@ -207,7 +209,7 @@ src/
 ├── intelligence/     # payer rule graph + LCD/NCD ingestion
 ├── eval/             # noise-injection evaluation harness
 ├── validation/       # scoring-result validation suite (Great Expectations batch checks + inline fallback)
-├── dagster_jobs/     # self-healing sensors
+├── dagster_jobs/     # self-healing sensor logic (no Dagster dependency yet)
 ├── schemas/          # Avro schemas (claims.raw)
 └── config/           # typed settings
 app/                  # Streamlit ops dashboard

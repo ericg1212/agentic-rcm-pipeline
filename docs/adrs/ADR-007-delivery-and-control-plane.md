@@ -10,7 +10,7 @@
 ## Decision
 
 - **Delivery model: at-least-once with effect deduplication** — not exactly-once transactions. Offsets are stored per message only after the claim is fully processed, committed in batches (default 100) behind a producer `flush()` barrier. The dedup set is marked only **after** successful emit. Poison messages dead-letter with their raw bytes (base64) plus partition/offset; every produce carries a delivery callback, so a failed delivery dead-letters instead of dropping.
-- **Kill-switch state distributes via a compacted Kafka control topic** (`control.kill-switch`, single key) — the same hot-swap pattern proven for NCCI editions on `rules.control`. Every `is_active` check applies the latest published state; each replica bootstraps from the compacted log with a unique group.id. Opt-in via `KILL_SWITCH_DISTRIBUTED=true`.
+- **Kill-switch state distributes via a compacted Kafka control topic** (`control.kill-switch`, single key) — the same compacted-topic pattern planned for NCCI editions on `rules.control`. Every `is_active` check applies the latest published state; each replica bootstraps from the compacted log with a unique group.id. Opt-in via `KILL_SWITCH_DISTRIBUTED=true`.
 
 ## Why
 

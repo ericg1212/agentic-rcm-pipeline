@@ -133,7 +133,7 @@ class FeedbackConfig:
 
 
 class IntelligenceConfig:
-    # Ingestion cadence for rule graph refresh (Dagster job settings)
+    # Ingestion cadence for rule graph refresh (for a planned scheduled job)
     NCD_REFRESH_DAYS = int(os.getenv("NCD_REFRESH_DAYS", "7"))    # NCDs: weekly
     LCD_REFRESH_DAYS = int(os.getenv("LCD_REFRESH_DAYS", "1"))    # LCDs: daily per MAC
     # Snowflake table for persisted rule graph

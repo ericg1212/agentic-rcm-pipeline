@@ -7,9 +7,11 @@
 
 ---
 
+**Implementation status (2026-12-07):** nothing schedules the ingestion functions or the rule-graph reload, and the repository has no Dagster dependency.
+
 ## Decision
 
-- Coverage rules live in Snowflake `RAW.PAYER_RULES` (versioned upserts on RULE_ID — every policy version retained; Dagster ingestion: LCD daily per MAC, NCD weekly) and are served at scoring time from `PayerRuleGraph`, an in-memory nested dict loaded at startup and reloaded by a Dagster sensor — sub-10ms retrieval, no per-claim Snowflake hit. Offline and CI runs load from seed JSON.
+- Coverage rules live in Snowflake `RAW.PAYER_RULES` (versioned upserts on RULE_ID — every policy version retained; planned ingestion cadence: LCD daily per MAC, NCD weekly) and are served at scoring time from `PayerRuleGraph`, an in-memory nested dict loaded at startup and with a reload hook for a future scheduled sensor — sub-10ms retrieval, no per-claim Snowflake hit. Offline and CI runs load from seed JSON.
 - Prior authorization risk is evaluated **inside the existing scoring tool loop**, not by a second scorer: `ScoringResult` gains `pa_required` / `pa_approval_likelihood` / `pa_criteria_met`, `check_prior_auth_required` joins the `ToolRegistry`, and the router escalates PA-flagged claims below `PA_ESCALATE_THRESHOLD` (0.70) with `governing_rule="CMS-0057-F"`. Gold-carded providers bypass the check.
 
 ## Why

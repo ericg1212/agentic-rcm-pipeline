@@ -6,7 +6,7 @@
 -- 1. RAW.PAYER_RULES — Payer Rule Intelligence Graph storage
 --    Grain: one row per (hcpcs_code, icd10_prefix, contractor_id, effective_date)
 --    Source: CMS Coverage API (NCD weekly, LCD daily per MAC) + seed JSON
---    Ingested by: src/intelligence/ingestion.py Dagster ops
+--    Ingested by: src/intelligence/ingestion.py functions (not yet scheduled)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS RAW.PAYER_RULES (
     RULE_ID             VARCHAR(36)     NOT NULL,           -- UUID PK
@@ -33,7 +33,7 @@ ALTER TABLE RAW.PAYER_RULES CLUSTER BY (HCPCS_CODE, CONTRACTOR_ID);
 -- 2. RAW.CALIBRATION_CHECKPOINTS — Platt scaling coefficients + ECE per run
 --    Grain: one row per nightly calibration run
 --    Source: src/feedback/calibration.py CalibrationMonitor.save_checkpoint()
---    Written by: Dagster calibrate_confidence job (nightly)
+--    Written by: not yet scheduled (planned nightly calibration job)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS RAW.CALIBRATION_CHECKPOINTS (
     CHECKPOINT_ID           VARCHAR(36)     NOT NULL,       -- UUID PK
@@ -52,7 +52,7 @@ COMMENT = 'Platt scaling calibration checkpoints. FCA_RISK_FLAG=TRUE signals rec
 -- 3. RAW.DENIAL_CLUSTERS — DBSCAN denial pattern clustering output
 --    Grain: one row per (claim_id, cluster analysis run)
 --    Source: src/feedback/cluster_analyzer.py DenialClusterAnalyzer.fit()
---    Written by: Dagster analyze_denial_clusters job (nightly)
+--    Written by: not yet scheduled (planned nightly clustering job)
 --    Consumed by: fct_denial_clusters dbt mart
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS RAW.DENIAL_CLUSTERS (
