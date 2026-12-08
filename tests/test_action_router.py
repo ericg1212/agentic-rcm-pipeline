@@ -4,6 +4,7 @@ Tests for Layer 3 — ActionRouter, KillSwitch, AppendOnlyAuditLog, corrections.
 """
 from __future__ import annotations
 
+import itertools
 from datetime import datetime, timezone
 
 import pytest
@@ -326,6 +327,54 @@ def test_escalate_builds_draft(router):
     assert "BILLING GUIDANCE" in decision.escalation_draft
     assert score.rationale in decision.escalation_draft
     assert decision.reversible is False
+
+
+def test_model_escalate_below_risk_floor_reaches_a_human(router):
+    score = _make_scoring_result(risk_score=60, action="escalate")
+    decision = router.route(_make_claim(), score, _make_pass_gate())
+    assert decision.action_taken == "escalate"
+    assert decision.escalation_draft is not None
+    assert decision.governing_rule_cited
+
+
+def test_unrecognised_action_is_flagged_not_passed(router):
+    score = _make_scoring_result(risk_score=10, action="something_new")
+    decision = router.route(_make_claim(), score, _make_pass_gate())
+    assert decision.action_taken == "flag"
+
+
+def test_routing_safety_rules_hold_for_every_combination():
+    """Every action x risk x confidence x charge x kill switch x holdout."""
+    floor = int(ActionConfig.ESCALATE_RISK_MIN * 100)
+    min_conf = ActionConfig.AUTO_CORRECT_CONFIDENCE_MIN
+    max_charge = ActionConfig.AUTO_CORRECT_MAX_CHARGE
+    cases = itertools.product(
+        ["auto_correct", "flag", "hold", "escalate", "pass", "something_new"],
+        [0, floor - 1, floor, 100],
+        [min_conf - 0.01, min_conf],
+        [max_charge, max_charge + 0.01],
+        [False, True],  # kill switch
+        [False, True],  # holdout
+    )
+    for case in cases:
+        action, risk, conf, charge, killed, holdout = case
+        router = ActionRouter()
+        if killed:
+            router.kill_switch.activate("test")
+        score = _make_scoring_result(risk_score=risk, confidence=conf, action=action)
+        claim = _make_claim(charge=charge, is_holdout=holdout)
+        taken = router.route(claim, score, _make_ambiguous_gate()).action_taken
+
+        if holdout:
+            assert taken == "pass", case
+            continue
+        if taken == "pass":
+            assert action == "pass" and not killed and risk < floor, case
+        if taken == "auto_correct":
+            assert action == "auto_correct" and not killed and risk < floor, case
+            assert conf >= min_conf and charge <= max_charge, case
+        if not killed and (action == "escalate" or risk >= floor):
+            assert taken == "escalate", case
 
 
 def test_every_route_call_appends_to_audit_log(router):
