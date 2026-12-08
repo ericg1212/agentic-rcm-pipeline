@@ -21,7 +21,7 @@
 | | |
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
-| **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use handles the rest at $0.0119/claim (measured live), tested against a 10% holdout. |
+| **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use handles the rest at $0.0119/claim (measured live), with a 10% holdout arm built to measure lift. |
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 315 tests · CI + CodeQL green · `make install && make test` |
 
@@ -35,7 +35,7 @@ Denied classifies denials retrospectively. Trust but Verify adds AI governance. 
 
 ---
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (cited rule, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 315 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (model recommends auto-correct, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 315 tests, CI green.
 
 ---
 
@@ -125,7 +125,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 
 **Action & Safety**
 - Tiered router: holdout bypass → kill-switch → escalation gates (risk, prior auth, model request) → auto-correct gate → flag → pass
-- Auto-correct requires all three: LLM-recommended + model confidence ≥ 0.92 + charge ≤ $500 — the conditions map directly to FCA liability elements
+- Auto-correct requires all three: LLM-recommended + model confidence ≥ 0.92 + charge ≤ $500 — chosen to limit False Claims Act exposure
 - `CalibrationMonitor` (Platt scaling + ECE) checks over- and under-confidence offline, and dbt publishes the calibration curve; routing keeps raw confidence until real labeled outcomes exist
 - Scoring-result validation suite — score bounds, CARC membership, and action enum checks, with Great Expectations batch expectations and an inline fallback; unit-tested
 - Append-only audit trail by design: every action cites its governing rule; every scored claim records model and prompt version; escalations carry the full LLM rationale for human sign-off
@@ -148,7 +148,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 | **Kafka over Kinesis / micro-batch** | Pre-submission interception needs event-time streaming with per-payer ordering; compacted topics support rule hot-swaps (consumer reload not yet built) | [ADR-001](docs/adrs/ADR-001-kafka-vs-alternatives.md) |
 | **Generated claims over DE-SynPUF / Synthea** | No public dataset carries claim-level denial codes, so the generator composes claims from rule seeds and Medicare-modeled weights | [ADR-002](docs/adrs/ADR-002-data-ground-truth.md) |
 | **Deterministic gate in front of the LLM** | The gate resolves most claims sub-millisecond; ambiguity and high-value failures pay the LLM call — measured p50 11.6s / p95 16.7s (design target was ~300ms per call, missed because the agent loop makes 2–3 sequential tool calls per claim) | [ADR-003](docs/adrs/ADR-003-latency-llm-gate.md) |
-| **Confidence-gated autonomy: 3-condition gate** | Cited rule, confidence floor, and dollar ceiling map one-to-one onto FCA liability elements; Platt calibration is the planned next step | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
+| **Confidence-gated autonomy: 3-condition gate** | Model recommendation, confidence floor and dollar ceiling limit False Claims Act exposure; every correction also cites its rule; Platt calibration is the planned next step | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
 | **Feedback & measurement: drift windows + provider-level holdout** | 50-outcome windows catch real drift without noise; cluster randomization keeps the control arm uncontaminated | [ADR-005](docs/adrs/ADR-005-feedback-and-measurement.md) |
 | **Payer rule intelligence: versioned table + cache, PA in the tool loop** | Versioned storage for the audit trail, in-memory serving for the hot path, one LLM call for one complete risk picture | [ADR-006](docs/adrs/ADR-006-payer-rule-intelligence.md) |
 | **Delivery & control plane: at-least-once + compacted kill-switch topic** | A crash can replay a claim, so readers de-duplicate the audit topic; the single-lever guarantee survives horizontal scaling | [ADR-007](docs/adrs/ADR-007-delivery-and-control-plane.md) |

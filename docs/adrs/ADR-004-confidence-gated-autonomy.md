@@ -21,7 +21,7 @@ Confidence is calibrated with **Platt scaling** — a logistic regression fit on
 
 ## Why
 
-The three conditions map one-to-one onto FCA liability elements: **falsity** is addressed by grounding every correction in a cited rule (`governing_rule_cited` required); **scienter** by the confidence floor and the human-review path for anything uncertain; **exposure** by the dollar ceiling.
+The design limits False Claims Act exposure (an engineering rationale, not a legal opinion): **falsity** risk is reduced by grounding every correction in a cited rule (`governing_rule_cited` required); **scienter** by the confidence floor and the human-review path for anything uncertain; **exposure** by the dollar ceiling.
 
 Calibration is what makes the 0.92 floor meaningful — and a legal control in itself: continuing to deploy a model with documented systematic overconfidence is what satisfies the "reckless disregard" scienter standard. Platt fits the data regime: two interpretable parameters, low overfitting risk at hundreds of outcomes, coefficients that checkpoint cleanly for the audit trail.
 
