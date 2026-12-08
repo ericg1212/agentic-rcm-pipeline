@@ -7,13 +7,14 @@ Tiered confidence-gated autonomy (the routing decision tree):
   1. Holdout bypass    — holdout claims skip action entirely (control arm integrity)
   2. Kill-switch       — when active, all claims FLAG; no auto-corrections fire
   3. Escalation gate   — risk_score >= ESCALATE_RISK_MIN → escalate regardless of action
+                         PA pre-check, then a model "escalate", also escalate at any risk
   4. Auto-correct gate — ALL three conditions required:
                            a) LLM recommended "auto_correct"
                            b) confidence >= AUTO_CORRECT_CONFIDENCE_MIN (0.92)
                            c) submitted_charge <= AUTO_CORRECT_MAX_CHARGE ($500)
                          + correction must be structurally possible (modifier add)
-  5. Flag / Hold       — LLM recommended flag or hold
-  6. Pass              — low risk, route to clearinghouse
+  5. Flag              — anything else that is not an explicit "pass" (fail closed)
+  6. Pass              — explicit "pass" only, route to clearinghouse
 
 The three-condition auto-correct gate is the FCA defense:
   - Condition (a): model must explicitly recommend correction, not just flag
@@ -180,6 +181,10 @@ class ActionRouter:
                 claim, score, reason="PA_APPROVAL_RISK", governing_rule="CMS-0057-F"
             )
 
+        # 3c. The model asked for expert review: honor it below the risk floor too
+        if score.recommended_action == "escalate":
+            return self._escalate_decision(claim, score, reason="MODEL_ESCALATE")
+
         # 4. Auto-correct gate — all three conditions required
         if (
             score.recommended_action == "auto_correct"
@@ -192,8 +197,8 @@ class ActionRouter:
             # Correction not structurally possible — fall through to flag
             log.debug("auto_correct_not_applicable", claim_id=claim_id)
 
-        # 5. Flag / Hold
-        if score.recommended_action in {"flag", "hold", "auto_correct"}:
+        # 5. Flag — fail closed: only an explicit "pass" may reach the clearinghouse
+        if score.recommended_action != "pass":
             return self._flag_decision(claim, score, reason="llm_flag")
 
         # 6. Pass — low risk

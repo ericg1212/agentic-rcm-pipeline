@@ -40,7 +40,9 @@ def gate():
 
 def _claims(n):
     generator = ClaimGenerator(seed=7)
-    return [generator.generate_one().to_dict() for _ in range(n)]
+    # Claim IDs are random even with a seed, and outcomes are hashed from the ID,
+    # so pin them to keep these tests repeatable.
+    return [{**generator.generate_one().to_dict(), "claim_id": f"claim-{i:05d}"} for i in range(n)]
 
 
 def _run_loop(gate, n, shift_after):
