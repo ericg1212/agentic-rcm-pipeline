@@ -394,3 +394,10 @@ def test_audit_record_has_required_fields(router):
     assert record.claim_id == "claim-001"
     assert record.score_id == "score-001"
     assert record.action_timestamp is not None
+
+
+def test_llm_pass_cannot_clear_a_gate_hard_fail(router):
+    """A deterministic gate HARD_FAIL may only end as flag/escalate, never pass."""
+    score = _make_scoring_result(risk_score=10, confidence=0.99, action="pass")
+    decision = router.route(_make_claim(charge=1000.0), score, _make_hard_fail_gate())
+    assert decision.action_taken != "pass"
