@@ -14,7 +14,7 @@ Tiered confidence-gated autonomy (the routing decision tree):
                            c) submitted_charge <= AUTO_CORRECT_MAX_CHARGE ($500)
                          + correction must be structurally possible (modifier add)
   5. Flag              — anything else that is not an explicit "pass" (fail closed)
-  6. Pass              — explicit "pass" only, route to clearinghouse
+  6. Pass              — explicit "pass" only (never over a gate HARD_FAIL), route to clearinghouse
 
 The three-condition auto-correct gate is the FCA defense:
   - Condition (a): model must explicitly recommend correction, not just flag
@@ -41,7 +41,7 @@ from src.action.audit import AuditRecord, AppendOnlyAuditLog
 from src.action.corrections import attempt_modifier_correction
 from src.action.kill_switch import KillSwitch
 from src.config.settings import ActionConfig, PAConfig
-from src.consumer.ncci_gate import GateDecision
+from src.consumer.ncci_gate import GateDecision, Route
 from src.reasoning.scorer import ScoringResult
 
 log = structlog.get_logger(__name__)
@@ -197,7 +197,10 @@ class ActionRouter:
             # Correction not structurally possible — fall through to flag
             log.debug("auto_correct_not_applicable", claim_id=claim_id)
 
-        # 5. Flag — fail closed: only an explicit "pass" may reach the clearinghouse
+        # 5. Flag — fail closed: only an explicit "pass" may reach the clearinghouse,
+        #    and a deterministic gate HARD_FAIL can never be cleared by the model
+        if gate.route == Route.HARD_FAIL and score.recommended_action == "pass":
+            return self._flag_decision(claim, score, reason="gate_hard_fail_not_overridable")
         if score.recommended_action != "pass":
             return self._flag_decision(claim, score, reason="llm_flag")
 
