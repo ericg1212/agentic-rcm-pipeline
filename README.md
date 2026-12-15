@@ -31,6 +31,8 @@
 
 > **End to end:** `claims.raw` → rules gate → `claims.scored` → LLM scorer → action router → audit record on `claims.actions` (`make consumer`, `make scorer`). A payer responder publishes adjudications (`make payer`); the outcome consumer compares arms, watches for drift and trips the shared kill switch (`make outcomes`); the loader rebuilds the warehouse and dbt models it (`make warehouse dbt-build`). Real 835 remittance files are not public, so the responder stands in for the payer with denial odds that ignore the study arm: it exercises the measurement path and is not evidence of payer behavior. Every model-scored claim gets an audit record; passes and low-value hard fails are handled by the gate.
 
+<details><summary>Detailed architecture (diagram)</summary>
+
 ```mermaid
 %%{init: {"theme":"base","flowchart":{"curve":"basis","nodeSpacing":18,"rankSpacing":24,"padding":6,"diagramPadding":4},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
 flowchart TB
@@ -82,6 +84,8 @@ flowchart TB
     class AR,CLR,HQ,AUDIT out
     class PAY,AO,FB,CAL,WH orch
 ```
+
+</details>
 
 ![Cleared pipeline flow: ingest, rules gate, AI layer, act and audit](docs/pipeline_flow.png)
 
