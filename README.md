@@ -1,8 +1,8 @@
 # Cleared: Agentic RCM Pre-Submission Prevention Pipeline
 
-[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-316%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white) ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-%240.012%20live-22c55e?style=flat-square)
+[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-316%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white) ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-%240.012%20live-22c55e?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.13-3B4656?style=flat-square) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-3B4656?style=flat-square) ![Snowflake](https://img.shields.io/badge/Snowflake-loader-3B4656?style=flat-square) ![dbt](https://img.shields.io/badge/dbt-models-3B4656?style=flat-square) ![Dagster](https://img.shields.io/badge/Dagster-orchestration-3B4656?style=flat-square) ![License](https://img.shields.io/badge/License-all%20rights%20reserved-3B4656?style=flat-square)
 
-### 60-second review
+### At a glance
 
 | | |
 |:--|:--|
