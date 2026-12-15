@@ -19,7 +19,7 @@
 
 ---
 
-Denied classifies denials retrospectively. Trust but Verify adds AI governance. Cleared prevents the denial before it happens.
+**Part of a three-project series:** [Cleared](https://github.com/ericg1212/agentic-rcm-pipeline) stops denials before submission · [Denied](https://github.com/ericg1212/healthcare-claims-pipeline) finds which past denials are fixable · [Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline) governs the AI that touches the records.
 
 ---
 
