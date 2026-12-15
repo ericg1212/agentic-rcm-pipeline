@@ -32,46 +32,55 @@
 > **End to end:** `claims.raw` → rules gate → `claims.scored` → LLM scorer → action router → audit record on `claims.actions` (`make consumer`, `make scorer`). A payer responder publishes adjudications (`make payer`); the outcome consumer compares arms, watches for drift and trips the shared kill switch (`make outcomes`); the loader rebuilds the warehouse and dbt models it (`make warehouse dbt-build`). Real 835 remittance files are not public, so the responder stands in for the payer with denial odds that ignore the study arm: it exercises the measurement path and is not evidence of payer behavior. Every model-scored claim gets an audit record; passes and low-value hard fails are handled by the gate.
 
 ```mermaid
-flowchart LR
-    G["Live Claim Generator<br/>CMS 2024-modeled mix<br/>Poisson arrival - 35% dirty"]
-    K[("Kafka: claims.raw<br/>6 partitions, key=payer_id<br/>Avro + Schema Registry")]
-    N{"NCCI-style Gate<br/>PTP edits + MUE<br/>deterministic, sub-ms"}
-    CLR["Clearinghouse<br/>pass / corrected"]
-    SC[("claims.scored")]
-    AC[("claims.actions")]
-    DLQ["DLQ<br/>schema violations"]
-    RC[("rules.control<br/>compacted")]
-    AR{"Action Router<br/>holdout bypass<br/>auto-correct / escalate"}
-    AUDIT[("Audit Log<br/>append-only, rule_cited")]
-    HQ["Human Queue<br/>escalation + rationale"]
-    AO[("adjudications.outcomes<br/>payer ERA/835")]
-    FB["Drift Monitor<br/>window 50 vs anchored baseline 100<br/>significant AND material drift<br/>fires kill-switch"]
-    PRG[("PayerRuleGraph<br/>LCD/NCD cache<br/>PA Pre-Check")]
-    CAL["CalibrationMonitor<br/>Platt scaling + ECE<br/>offline check"]
-    PAY["Payer responder<br/>stands in for 835 files"]
-    WH[("Warehouse<br/>Snowflake + dbt")]
+%%{init: {"theme":"base","flowchart":{"curve":"basis","nodeSpacing":30,"rankSpacing":46,"padding":12},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
+flowchart TB
+    classDef src fill:#16263D,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
+    classDef proc fill:#16263D,stroke:#009E73,stroke-width:2px,color:#E8EEF6
+    classDef ai fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
+    classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
+    classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
+        G["Claim generator<br/>35% dirty mix"]
+        K[("Kafka<br/>claims.raw")]
+        N{"NCCI-style gate<br/>sub-ms rules"}
+        DLQ["DLQ<br/>quarantine"]
+        PRG[("Payer rules<br/>LCD / NCD")]
+        SC[("claims.scored")]
+        AC[("claims.actions")]
+        AR{"Action router<br/>10% holdout"}
+        CLR["Clearinghouse"]
+        HQ["Human queue"]
+        AUDIT[("Audit log<br/>rule cited")]
+        PAY["Payer responder"]
+        AO[("Outcomes<br/>835 / ERA")]
+        FB["Drift monitor<br/>kill-switch"]
+        CAL["Calibration<br/>offline"]
+        WH[("Snowflake + dbt")]
+    RC[("rules.control")]
 
-    G -->|Avro| K
-    RC -.->|planned reload| N
-    K --> N
+    G --> K --> N
     N -->|clean| CLR
     N -->|ambiguous / high-value| SC
     N -->|hard fail| AC
     N -->|schema error| DLQ
-    PRG -->|PA criteria| SC
+    RC -.->|planned| N
+    PRG --> SC
     SC -->|LLM tool-use| AC
-    CAL -.->|planned| AR
     AC --> AR
     AR -->|pass / auto-correct| CLR
-    AR -->|escalate / flag| HQ
-    AR -.->|every action| AUDIT
-    CLR & HQ -.->|adjudication| PAY
-    PAY --> AO
-    AC -.-> WH
-    AO -.-> WH
-    AO --> FB
+    AR -->|escalate| HQ
+    AR -.-> AUDIT
+    CLR & HQ -.-> PAY
+    PAY --> AO --> FB
     FB -.->|drift breach| AR
-    AO -.->|outcomes| CAL
+    AO -.-> CAL
+    CAL -.->|planned| AR
+    AC & AO -.-> WH
+
+    class G,K src
+    class N,DLQ,RC proc
+    class PRG,SC,AC ai
+    class AR,CLR,HQ,AUDIT out
+    class PAY,AO,FB,CAL,WH orch
 ```
 
 ## Cost of Intelligence
