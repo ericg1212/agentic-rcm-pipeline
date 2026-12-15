@@ -85,7 +85,7 @@ flowchart TB
 
 ## Cost of Intelligence
 
-Live-measured on 300 claims against the production API path (claude-sonnet-5, 2026-07-15):
+Live-measured on 300 claims against the production API path (claude-sonnet-5):
 
 | Metric | Value |
 |---|---|
@@ -116,7 +116,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - `PayerRuleGraph` in-memory LCD/NCD cache loaded from the seed policy file: sub-10ms rule retrieval, with ingestion functions for CMS LCD and NCD refresh
 - PA pre-check surfaces prior-auth risk (CARC CO-197) at point of scoring, governed by CMS-0057-F
 - CARC enum enforced at the schema boundary — hallucinated denial codes rejected before scoring
-- Noise-injection eval proves LLM lift live: 18/18 wrong-diagnosis claims that passed the deterministic gate (diagnosis-blind by design) were recovered by the live model via LCD policy lookup — 100% recovery, measured 2026-07-15
+- Noise-injection eval proves LLM lift live: 18/18 wrong-diagnosis claims that passed the deterministic gate (diagnosis-blind by design) were recovered by the live model via LCD policy lookup — 100% recovery, measured live
 - LLM-as-Judge eval harness: 300 scoring outputs graded against a 5-criterion rubric by an independent judge (Haiku via Batch API) that sees deterministically fetched rule context, never the scorer's reasoning chain — 60% overall pass, with per-criterion rates localizing the gaps; judge validated at 94.4% agreement with a Sonnet spot-check sample ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md))
 - dbt staging + `fct_claim_risk_scores` mart, keyed by holdout / intervention / deterministic cohort
 
