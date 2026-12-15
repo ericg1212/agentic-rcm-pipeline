@@ -83,6 +83,8 @@ flowchart TB
     class PAY,AO,FB,CAL,WH orch
 ```
 
+![Cleared pipeline flow: ingest, rules gate, AI layer, act and audit](docs/pipeline_flow.png)
+
 ## Cost of Intelligence
 
 Live-measured on 300 claims against the production API path (claude-sonnet-5):
