@@ -11,7 +11,7 @@
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 316 tests · CI + CodeQL green · `make install && make test` |
 
-**By [Eric Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
+**By [Eric B. Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
 ![Results at a glance](docs/cleared_results.png)
 
@@ -227,10 +227,10 @@ Download real NCCI quarterly CSVs from CMS and place in `data/ncci/`. Seed files
 
 ## Author
 
-**Eric Grynspan** — Data Engineer · Healthcare & Fintech
+**Eric B. Grynspan** — Data Engineer · Healthcare Claims & Financial Data
 
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Eric%20Grynspan-0A66C2?style=flat-square)](https://www.linkedin.com/in/ericgrynspan/)
 
 ---
 
-**More from Eric Grynspan** · Healthcare: **Cleared** · [Denied](https://github.com/ericg1212/healthcare-claims-pipeline) · [Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline) · Finance: [Sharpe Premium](https://github.com/ericg1212/sharpe-premium-pipeline) · [ericg1212.github.io](https://ericg1212.github.io/)
+**More from Eric B. Grynspan** · Healthcare: **Cleared** · [Denied](https://github.com/ericg1212/healthcare-claims-pipeline) · [Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline) · Finance: [Sharpe Premium](https://github.com/ericg1212/sharpe-premium-pipeline) · [ericg1212.github.io](https://ericg1212.github.io/)
