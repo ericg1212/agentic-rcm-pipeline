@@ -33,32 +33,37 @@
 
 ```mermaid
 %%{init: {"theme":"base","flowchart":{"curve":"basis","nodeSpacing":30,"rankSpacing":46,"padding":12},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
-flowchart LR
+flowchart TB
     classDef src fill:#16263D,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
     classDef proc fill:#16263D,stroke:#009E73,stroke-width:2px,color:#E8EEF6
     classDef ai fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
     classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
     subgraph IN["Ingest"]
+        direction LR
         G["Claim generator<br/>35% dirty mix"]
         K[("Kafka<br/>claims.raw")]
     end
     subgraph GATE["Deterministic gate"]
+        direction LR
         N{"NCCI-style gate<br/>sub-ms rules"}
         DLQ["DLQ<br/>quarantine"]
     end
     subgraph AI["AI layer"]
+        direction LR
         PRG[("Payer rules<br/>LCD / NCD")]
         SC[("claims.scored")]
         AC[("claims.actions")]
     end
     subgraph ACT["Act and audit"]
+        direction LR
         AR{"Action router<br/>10% holdout"}
         CLR["Clearinghouse"]
         HQ["Human queue"]
         AUDIT[("Audit log<br/>rule cited")]
     end
     subgraph LOOP["Feedback loop"]
+        direction LR
         PAY["Payer responder"]
         AO[("Outcomes<br/>835 / ERA")]
         FB["Drift monitor<br/>kill-switch"]
