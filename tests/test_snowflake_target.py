@@ -93,3 +93,39 @@ def test_missing_credentials_fail_before_connecting(monkeypatch):
         monkeypatch.setattr(SnowflakeConfig, name, None)
     with pytest.raises(RuntimeError, match="SNOWFLAKE_ACCOUNT"):
         snowflake_target.connect()
+
+
+def test_quarantine_insert_is_parameterized_and_matches_ddl():
+    sql = snowflake_target.quarantine_insert("RAW.CLAIM_QUARANTINE")
+    assert sql.count("%s") == len(snowflake_target.QUARANTINE_COLUMNS)
+    assert "PARSE_JSON(%s)" in sql
+    ddl = _definitions()["CLAIM_QUARANTINE"]
+    assert set(snowflake_target.QUARANTINE_COLUMNS) == set(ddl)
+    assert ddl["PAYLOAD"].startswith("VARIANT")
+
+
+@pytest.mark.parametrize("bad", ["RAW.Q; --x", "Q", "RAW.Q.EXTRA", "RAW.'Q'"])
+def test_quarantine_insert_rejects_unsafe_table_names(bad):
+    with pytest.raises(ValueError):
+        snowflake_target.quarantine_insert(bad)
+
+
+def test_insert_quarantine_sends_payload_as_json_text():
+    executed = []
+
+    class Cursor:
+        def execute(self, sql, params=None):
+            executed.append((sql, params))
+
+    class Conn:
+        def cursor(self):
+            return Cursor()
+
+        def commit(self):
+            executed.append(("COMMIT", None))
+
+    snowflake_target.insert_quarantine({"CLAIM_ID": "C-1", "PAYLOAD": {"a": 1}}, "RAW.CLAIM_QUARANTINE", connection=Conn())
+    insert_sql, params = executed[1]
+    assert insert_sql.startswith("INSERT INTO RAW.CLAIM_QUARANTINE")
+    assert params[snowflake_target.QUARANTINE_COLUMNS.index("PAYLOAD")] == '{"a": 1}'
+    assert executed[-1][0] == "COMMIT"

@@ -23,12 +23,13 @@ from __future__ import annotations
 import json
 import signal
 import sys
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Callable, Optional
 
 import structlog
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
 
-from src.config.settings import DLQConfig, GateConfig, KafkaConfig
+from src.config.settings import DLQConfig, GateConfig, KafkaConfig, SnowflakeConfig
 from src.consumer.dlq_record import DLQRecord
 from src.consumer.ncci_gate import GateDecision, NCCIGate, Route
 
@@ -47,8 +48,11 @@ class DLQConsumer:
         gate: Optional[NCCIGate] = None,
         consumer: Optional[Consumer] = None,
         producer: Optional[Producer] = None,
+        quarantine_sink: Optional[Callable[[dict], None]] = None,
     ) -> None:
         self._gate = gate or NCCIGate()
+        # Durable quarantine: Snowflake when configured; otherwise the critical log line is the record.
+        self._quarantine_sink = quarantine_sink if quarantine_sink is not None else self._default_sink()
         self._consumer = consumer or self._build_consumer()
         self._producer = producer or self._build_producer()
         self._running = False
@@ -151,8 +155,15 @@ class DLQConsumer:
             return KafkaConfig.TOPIC_CLAIMS_SCORED
         return KafkaConfig.TOPIC_CLAIMS_ACTIONS
 
+    @staticmethod
+    def _default_sink() -> Optional[Callable[[dict], None]]:
+        if not SnowflakeConfig.ACCOUNT:
+            return None
+        from src.warehouse import snowflake_target
+
+        return lambda row: snowflake_target.insert_quarantine(row, DLQConfig.QUARANTINE_TABLE)
+
     def _quarantine(self, record: DLQRecord, reason: str) -> None:
-        # TODO: write to Snowflake DLQConfig.QUARANTINE_TABLE for durable audit trail
         log.critical(
             "claim_quarantined",
             claim_id=record.claim_id,
@@ -162,6 +173,23 @@ class DLQConsumer:
             original_topic=record.original_topic,
             error_message=record.error_message,
         )
+        if self._quarantine_sink is None:
+            return
+        row = {
+            "CLAIM_ID": record.claim_id,
+            "FAILURE_TYPE": record.failure_type.value,
+            "REASON": reason,
+            "RETRY_COUNT": record.retry_count,
+            "ORIGINAL_TOPIC": record.original_topic,
+            "ERROR_MESSAGE": record.error_message[:2000],
+            "PAYLOAD": record.payload,
+            "FAILED_AT": record.failed_at,
+            "QUARANTINED_AT": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            self._quarantine_sink(row)
+        except Exception as e:  # the consumer keeps running; the critical log above still holds the record
+            log.error("quarantine_write_failed", claim_id=record.claim_id, error=str(e))
 
     # ------------------------------------------------------------------
     # Kafka I/O
