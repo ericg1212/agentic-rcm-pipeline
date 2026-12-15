@@ -39,48 +39,24 @@ flowchart TB
     classDef ai fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
     classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
-        G["Claim generator<br/>35% dirty mix"]
-        K[("Kafka<br/>claims.raw")]
-        N{"NCCI-style gate<br/>sub-ms rules"}
-        DLQ["DLQ<br/>quarantine"]
-        PRG[("Payer rules<br/>LCD / NCD")]
-        SC[("claims.scored")]
-        AC[("claims.actions")]
-        AR{"Action router<br/>10% holdout"}
-        CLR["Clearinghouse"]
-        HQ["Human queue"]
-        AUDIT[("Audit log<br/>rule cited")]
-        PAY["Payer responder"]
-        AO[("Outcomes<br/>835 / ERA")]
-        FB["Drift monitor<br/>kill-switch"]
-        CAL["Calibration<br/>offline"]
-        WH[("Snowflake + dbt")]
-    RC[("rules.control")]
-
-    G --> K --> N
-    N -->|clean| CLR
-    N -->|ambiguous / high-value| SC
-    N -->|hard fail| AC
-    N -->|schema error| DLQ
-    RC -.->|planned| N
-    PRG --> SC
-    SC -->|LLM tool-use| AC
-    AC --> AR
+    G["Claim generator<br/>35% dirty mix"] --> K[("Kafka<br/>claims.raw")] --> N{"NCCI-style gate<br/>sub-ms rules"}
+    N -->|"~85% clean"| CLR["Clearinghouse"]
+    N -->|schema error| DLQ["DLQ<br/>quarantine"]
+    N -->|ambiguous / high-value| LLM["Claude tool-use<br/>payer rules LCD / NCD"]
+    N -->|hard fail| AR{"Action router<br/>10% holdout"}
+    LLM --> AR
     AR -->|pass / auto-correct| CLR
-    AR -->|escalate| HQ
-    AR -.-> AUDIT
-    CLR & HQ -.-> PAY
-    PAY --> AO --> FB
+    AR -->|escalate| HQ["Human queue"]
+    AR -.-> AUDIT[("Audit log<br/>rule cited")]
+    CLR --> AO[("Payer outcomes<br/>835 / ERA")] --> FB["Drift monitor<br/>kill-switch"]
     FB -.->|drift breach| AR
-    AO -.-> CAL
-    CAL -.->|planned| AR
-    AC & AO -.-> WH
+    AO -.-> WH[("Snowflake + dbt")]
 
     class G,K src
-    class N,DLQ,RC proc
-    class PRG,SC,AC ai
+    class N,DLQ proc
+    class LLM ai
     class AR,CLR,HQ,AUDIT out
-    class PAY,AO,FB,CAL,WH orch
+    class AO,FB,WH orch
 ```
 
 ![Cleared pipeline flow: ingest, rules gate, AI layer, act and audit](docs/pipeline_flow.png)
