@@ -70,3 +70,21 @@ COMMENT = 'DBSCAN denial pattern clustering output. CLUSTER_ID=-1 means noise (o
 
 -- Clustering key: pattern queries filter by PAYER_ID + ANALYZED_AT
 ALTER TABLE RAW.DENIAL_CLUSTERS CLUSTER BY (PAYER_ID, ANALYZED_AT);
+
+-- =============================================================================
+-- 4. RAW.CLAIM_QUARANTINE — durable audit trail for claims the DLQ gives up on
+--    Grain: one row per quarantine event (a claim can be quarantined more than once)
+--    Written by: src/consumer/dlq_consumer.py via snowflake_target.insert_quarantine
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS RAW.CLAIM_QUARANTINE (
+    CLAIM_ID            VARCHAR(64),
+    FAILURE_TYPE        VARCHAR(40)     NOT NULL,           -- schema_violation | processing_error | ...
+    REASON              VARCHAR(60)     NOT NULL,           -- non_retryable | retries_exhausted
+    RETRY_COUNT         NUMBER(4,0)     NOT NULL,
+    ORIGINAL_TOPIC      VARCHAR(100)    NOT NULL,
+    ERROR_MESSAGE       VARCHAR(2000),
+    PAYLOAD             VARIANT,                            -- the claim as it failed, for replay
+    FAILED_AT           TIMESTAMP_NTZ,
+    QUARANTINED_AT      TIMESTAMP_NTZ   NOT NULL
+)
+COMMENT = 'Claims the DLQ consumer stopped retrying. Append-only; replay by re-producing PAYLOAD to its ORIGINAL_TOPIC.';

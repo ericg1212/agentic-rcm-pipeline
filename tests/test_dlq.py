@@ -291,3 +291,30 @@ def test_produce_scored_topic_calls_kafka():
     consumer._produce(KafkaConfig.TOPIC_CLAIMS_SCORED, {"claim_id": "c1"}, "MEDICARE_FFS")
     mock_producer.produce.assert_called_once()
     assert mock_producer.produce.call_args[1]["topic"] == KafkaConfig.TOPIC_CLAIMS_SCORED
+
+
+# --- durable quarantine -------------------------------------------------------
+
+def _quarantine_record() -> DLQRecord:
+    return DLQRecord(
+        failure_type=FailureType.SCHEMA_VIOLATION, original_topic=KafkaConfig.TOPIC_CLAIMS_RAW,
+        error_message="missing field", payload={"claim_id": "C-1", "submitted_charge": "120.00"}, claim_id="C-1",
+    )
+
+
+def test_quarantine_writes_full_row_to_sink():
+    sink = MagicMock()
+    consumer = DLQConsumer(gate=MagicMock(), consumer=MagicMock(), producer=MagicMock(), quarantine_sink=sink)
+    consumer._quarantine(_quarantine_record(), reason="non_retryable")
+    row = sink.call_args[0][0]
+    assert row["CLAIM_ID"] == "C-1" and row["REASON"] == "non_retryable"
+    assert row["FAILURE_TYPE"] == FailureType.SCHEMA_VIOLATION.value
+    assert row["PAYLOAD"] == {"claim_id": "C-1", "submitted_charge": "120.00"}
+    assert row["QUARANTINED_AT"]
+
+
+def test_quarantine_sink_failure_does_not_stop_consumer():
+    sink = MagicMock(side_effect=RuntimeError("warehouse down"))
+    consumer = DLQConsumer(gate=MagicMock(), consumer=MagicMock(), producer=MagicMock(), quarantine_sink=sink)
+    consumer._quarantine(_quarantine_record(), reason="retries_exhausted")  # must not raise
+    sink.assert_called_once()

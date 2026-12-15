@@ -12,6 +12,7 @@ becomes files plus COPY INTO (or Snowpipe); the MERGE stays the same.
 from __future__ import annotations
 
 import json
+import re
 
 from src.config.settings import ROOT, SnowflakeConfig
 
@@ -79,6 +80,35 @@ def write(rows: dict[str, list[dict]], tables: dict[str, dict[str, str]], keys: 
             cursor.execute(merge)
         conn.commit()
         return counts
+    finally:
+        if connection is None:
+            conn.close()
+
+
+QUARANTINE_COLUMNS = (
+    "CLAIM_ID", "FAILURE_TYPE", "REASON", "RETRY_COUNT", "ORIGINAL_TOPIC", "ERROR_MESSAGE", "PAYLOAD", "FAILED_AT",
+    "QUARANTINED_AT",
+)
+_TABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def quarantine_insert(table: str) -> str:
+    """One parameterized INSERT; the table name comes from config, so it is checked before use."""
+    if not _TABLE_NAME.match(table):
+        raise ValueError(f"invalid quarantine table name: {table!r}")
+    values = ", ".join("PARSE_JSON(%s)" if c == "PAYLOAD" else "%s" for c in QUARANTINE_COLUMNS)
+    return f"INSERT INTO {table} ({', '.join(QUARANTINE_COLUMNS)}) SELECT {values}"  # nosec B608
+
+
+def insert_quarantine(row: dict, table: str, connection=None) -> None:
+    """Append one quarantined claim. PAYLOAD travels as JSON text and is parsed in Snowflake."""
+    conn = connection or connect()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(f"USE DATABASE {SnowflakeConfig.DATABASE}")
+        params = tuple(json.dumps(row.get(c), default=str) if c == "PAYLOAD" else row.get(c) for c in QUARANTINE_COLUMNS)
+        cursor.execute(quarantine_insert(table), params)
+        conn.commit()
     finally:
         if connection is None:
             conn.close()
