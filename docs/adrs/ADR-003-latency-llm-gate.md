@@ -20,7 +20,7 @@ The deterministic gate is the cost and latency control: NCCI resolves the confid
 
 | Alternative | Why rejected |
 |---|---|
-| **Call LLM on every claim** | Defensible if cost is secondary; not defensible at scale ($0.003/claim × 1M claims/month = $3K/month just for LLM). If every claim reaches the LLM anyway, the deterministic layer adds no routing value and the cost control disappears |
+| **Call LLM on every claim** | Defensible if cost is secondary; not defensible at scale (0.30¢/claim × 1M claims/month = $3K/month just for LLM). If every claim reaches the LLM anyway, the deterministic layer adds no routing value and the cost control disappears |
 | **Micro-batch (Dagster scheduled run)** | Loses the pre-submission intervention window. A claim in a batch run at T+5 minutes may have already been submitted and adjudicated |
 | **Pre-score with XGBoost, skip NCCI gate** | Right call at Phase 3 production scale (100K+ claims/day). Premature for v1: adds ML training infrastructure before the outcome store has labels to train on. The NCCI gate is a deterministic first-principles check; XGBoost is a learned approximation. Both have a role — NCCI catches what's definitively wrong, XGBoost triage would optimize LLM call routing at scale |
 

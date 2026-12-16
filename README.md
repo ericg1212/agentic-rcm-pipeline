@@ -1,13 +1,13 @@
 # Cleared: Agentic RCM Pre-Submission Prevention Pipeline
 
-[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-316%20passing-0A9EDC?style=flat-square&logo=pytest&logoColor=white) ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-%240.012%20live-22c55e?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.13-3B4656?style=flat-square) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-3B4656?style=flat-square) ![Snowflake](https://img.shields.io/badge/Snowflake-loader-3B4656?style=flat-square) ![dbt](https://img.shields.io/badge/dbt-models-3B4656?style=flat-square) ![Dagster](https://img.shields.io/badge/Dagster-orchestration-3B4656?style=flat-square) ![License](https://img.shields.io/badge/License-all%20rights%20reserved-3B4656?style=flat-square)
+[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-316%20passing-0072B2?style=flat-square&logo=pytest&logoColor=white) ![Cost per Claim](https://img.shields.io/badge/cost%2Fclaim-1.19%C2%A2%20live-009E73?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.13-E69F00?style=flat-square&logo=python&logoColor=white) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-D55E00?style=flat-square&logo=apachekafka&logoColor=white) ![Snowflake](https://img.shields.io/badge/Snowflake-loader-56B4E9?style=flat-square&logo=snowflake&logoColor=white) ![dbt](https://img.shields.io/badge/dbt-models-D55E00?style=flat-square&logo=dbt&logoColor=white) ![Dagster](https://img.shields.io/badge/Dagster-orchestration-CC79A7?style=flat-square) ![License](https://img.shields.io/badge/License-all%20rights%20reserved-000000?style=flat-square)
 
 ### At a glance
 
 | | |
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
-| **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use takes the ambiguous and high-value claims that need judgment, at $0.0119/claim (measured live), with a 10% holdout arm built to measure lift. |
+| **Result** | An NCCI-style rules gate clears ~85% of claims with no LLM call; Claude tool-use takes the ambiguous and high-value claims that need judgment, at 1.19¢/claim (measured live), with a 10% holdout arm built to measure lift. |
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 316 tests · CI + CodeQL green · `make install && make test` |
 
@@ -49,7 +49,7 @@ flowchart TB
 
 ### How it works
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (model recommends auto-correct, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: $0.0119 per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 316 tests, CI green.
+**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 85-88% of generated claims without a model call (includes the 10% holdout; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (model recommends auto-correct, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: 1.19¢ per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 316 tests, CI green.
 
 
 ## Cost of Intelligence
@@ -58,12 +58,12 @@ Live-measured on 300 claims against the production API path (claude-sonnet-5):
 
 | Metric | Value |
 |---|---|
-| API cost per claim scored | **$0.0119** (mean, live — includes prompt-cache read/write accounting) |
+| API cost per claim scored | **1.19¢** (mean, live — includes prompt-cache read/write accounting) |
 | Latency | **p50 11.6s / p95 16.7s** (2–3 policy-lookup tool calls per claim) |
 | Prompt cache hit rate | **100%** (1.95M tokens served from cache at 0.10× the input rate) |
 | Fallback rate | **2.3%** (0 schema violations under strict tool use) |
 | Assumed denial value (break-even input) | **$150** |
-| API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (assumed denial value $150 ÷ $0.0119 per claim). Modeled, not realized: API cost only, on generated test claims. |
+| API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (assumed denial value $150 ÷ 1.19¢ per claim). Modeled, not realized: API cost only, on generated test claims. |
 | LLM touch rate | **~12-15%** of claims: ambiguous cases plus high-value rule failures |
 
 Every scored claim logs its token usage and cost — the numbers above come from the persisted results of the live validation run ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). The gate is the cost control: 85-88% of generated claims are resolved deterministically, so model spend follows ambiguity and high-value failures.
@@ -123,8 +123,6 @@ Every scored claim logs its token usage and cost — the numbers above come from
 ---
 
 ## Stack
-
-[![Release](https://img.shields.io/github/v/release/ericg1212/agentic-rcm-pipeline?style=flat-square)](https://github.com/ericg1212/agentic-rcm-pipeline/releases) [![Kafka](https://img.shields.io/badge/Kafka-3.8.0%20KRaft-231F20?style=flat-square&logo=apache-kafka&logoColor=white)](https://kafka.apache.org/) ![LLM](https://img.shields.io/badge/LLM-tool--use-5A67D8?style=flat-square) [![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8?style=flat-square&logo=snowflake&logoColor=white)](https://www.snowflake.com/) [![dbt](https://img.shields.io/badge/dbt-staging%20%2B%20mart-FF694B?style=flat-square)](https://www.getdbt.com/) [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/compose/) [![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
 
 | Layer | Technology | Role |
 |---|---|---|

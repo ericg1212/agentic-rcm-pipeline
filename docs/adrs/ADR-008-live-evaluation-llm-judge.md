@@ -37,7 +37,7 @@ Replace all mock-derived performance claims with live-measured numbers, and grad
 
 | Metric | Value |
 |---|---|
-| Cost per claim scored (mean, live) | $0.0119 (claude-sonnet-5 intro pricing, incl. cache accounting) |
+| Cost per claim scored (mean, live) | 1.19¢ (claude-sonnet-5 intro pricing, incl. cache accounting) |
 | Latency p50 / p95 | 11.6s / 16.7s (2–3 tool calls per claim; sequential, production-path) |
 | Cache hit rate | 100% (300/300 claims; 1.95M tokens served from cache) |
 | Fallback rate | 2.3% (7/300, all max-iterations; 0 schema violations under strict tools) |
