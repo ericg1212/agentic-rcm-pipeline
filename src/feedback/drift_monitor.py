@@ -49,10 +49,6 @@ once legitimate seasonal movement accumulates. The production design
 re-anchors on a known event (payer rule version change, model or prompt
 version bump) rather than on a timer, so the reference period always
 corresponds to a defined system state. Not built — see ADR-005.
-
-Production upgrade: swap rolling list scan for a Great Expectations suite
-running against a Snowflake RAW.ADJUDICATION_OUTCOMES slice — same logic,
-payer-rule-aware expectations, alerting via PagerDuty webhook.
 """
 from __future__ import annotations
 

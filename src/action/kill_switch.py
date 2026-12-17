@@ -7,7 +7,7 @@ confidence. No auto-corrections fire. This is the FCA and "goes rogue" defense:
 the system has a single lever that instantly reverts to full human review.
 
 Activation triggers (any one is sufficient):
-  - LLM output drift breach (Great Expectations structural check fails)
+  - LLM output drift breach
   - Fallback rate exceeds threshold (LLM systematically broken)
   - Auto-correct rate spike (runaway autonomy signal)
   - Manual trigger (ops team, on-call)
