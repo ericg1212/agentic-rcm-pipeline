@@ -1,9 +1,7 @@
 # Layer 4 (Feedback Loop) runtime + test dependencies.
 # Extends layer 2. CI installs from this file starting with the Layer 4 build.
 #
-# great-expectations>=1.0.0 supports numpy 2.x (the 0.18.x series hard-pins
-# numpy<2.0 which conflicts with Python 3.13 wheels). Layer 4 drift detection
-# uses pure Python rolling stats; GE is documented as the production upgrade path.
+# Layer 4 drift detection uses pure Python rolling stats.
 
 # Streaming
 confluent-kafka[avro,schemaregistry]>=2.16.2
