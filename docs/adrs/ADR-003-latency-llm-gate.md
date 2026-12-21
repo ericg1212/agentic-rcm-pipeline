@@ -8,7 +8,7 @@
 
 ## Decision
 
-Two-tier latency model: (1) deterministic NCCI gate — sub-millisecond per claim; (2) LLM call — ~300–600ms (Claude Sonnet, async). Claims are gated: only the ambiguous slice (estimated 30–40% of claims) touches the LLM. The gate produces a normalized risk score; LLM is called only for claims exceeding the threshold (default: 0.30). End-to-end target: p99 < 2 seconds from claim ingestion to action decision.
+Two-tier latency model: (1) deterministic NCCI gate — sub-millisecond per claim; (2) LLM call — ~300–600ms (Claude Sonnet, async). Claims are gated: only the ambiguous and high-value slice (about 10–15% of claims; 11.4% measured over 60,000 generated claims) touches the LLM. The gate produces a normalized risk score; LLM is called only for claims exceeding the threshold (default: 0.30). End-to-end target: p99 < 2 seconds from claim ingestion to action decision.
 
 ## Why
 
