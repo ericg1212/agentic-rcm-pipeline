@@ -52,9 +52,9 @@ class LLMConfig:
     # Sonnet 5; non-default temperature returns 400).
     MODEL_VERSION_TAG = "claude-sonnet-5"
     # Per-million-token pricing for cost-per-claim analytics.
-    # Intro pricing through 2026-08-31; standard $3/$15 per MTok after.
-    INPUT_COST_PER_MTOK = 2.0    # $/MTok, claude-sonnet-5 (intro)
-    OUTPUT_COST_PER_MTOK = 10.0  # $/MTok, claude-sonnet-5 (intro)
+    # claude-sonnet-5 list price, checked against the API docs 2026-12-22.
+    INPUT_COST_PER_MTOK = 2.0    # $/MTok, claude-sonnet-5
+    OUTPUT_COST_PER_MTOK = 10.0  # $/MTok, claude-sonnet-5
     # Prompt-cache pricing multipliers on the input rate (5-min ephemeral TTL)
     CACHE_WRITE_MULT = 1.25
     CACHE_READ_MULT = 0.10
