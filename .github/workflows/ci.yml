@@ -42,7 +42,8 @@ jobs:
         run: pytest tests/ -v --cov=src
       - name: pip-audit
         # Audit the installed environment — avoids build-from-source failures on sdist-only packages
-        run: pip-audit
+        # pillow CVE-2026-137940 (12/2026): no fixed release yet; crash in ImageMath, which this code never calls. Remove once fixed.
+        run: pip-audit --ignore-vuln CVE-2026-137940
 
   warehouse:
     name: Warehouse build (dbt on DuckDB)
