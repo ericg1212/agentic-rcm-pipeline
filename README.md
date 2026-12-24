@@ -13,9 +13,7 @@
 
 **By [Eric B. Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
-![Results at a glance](docs/cleared_results.png)
-
-![Latency: rules gate vs LLM, log scale](docs/cleared_latency.png)
+![Cleared results: 87% of claims settled by rules, under 0.01 ms per rules check, 1.19¢ per claim sent to AI; AI cost per 1,000 claims is $11.90 with AI on every claim, $1.55 with rules first on a 35% bad mix, $0.48 on a 10% bad mix](docs/cleared_panel.png)
 
 ## Architecture
 
