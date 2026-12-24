@@ -7,7 +7,7 @@
 | | |
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
-| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); Claude tool-use takes the ambiguous and high-value claims that need judgment, at 1.19¢/claim (measured live), with a 10% holdout arm built to measure lift. |
+| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); Claude tool-use takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift. |
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 324 tests · CI + CodeQL green · `make install && make test` |
 
