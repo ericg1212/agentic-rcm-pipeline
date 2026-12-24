@@ -13,7 +13,7 @@
 
 **By [Eric B. Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
-![Cleared results: 87% of claims settled by rules, over 1 million times faster than an AI call (0.01 ms vs. 11.6 seconds), 7.7x lower AI cost; per 1,000 claims, AI costs $11.90 on every claim, $1.55 with rules first at 35% bad claims, $0.48 at 10%](docs/cleared_panel.png)
+![Cleared results: 87% of claims settled by rules with no AI call at 35% bad claims, 96% at 10%, 7.7x lower AI cost; per 1,000 claims, AI costs $11.90 on every claim, $1.55 with rules first at 35% bad claims, $0.48 at 10%](docs/cleared_panel.png)
 
 ## Architecture
 
