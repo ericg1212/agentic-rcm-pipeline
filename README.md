@@ -7,13 +7,13 @@
 | | |
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
-| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); Claude tool-use takes the ambiguous and high-value claims that need judgment, at 1.19¢/claim (measured live), with a 10% holdout arm built to measure lift. |
+| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); Claude tool-use takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift. |
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 324 tests · CI + CodeQL green · `make install && make test` |
 
 **By [Eric B. Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
-![Cleared results: 87% of claims settled by rules with no AI call, 7.7x fewer AI calls, 1.19 cents per claim the AI scores; of every 100 claims, 65 pass the rules, 22 are caught by rules and 13 go to Claude](docs/cleared_panel.png)
+![Cleared results: 87% of claims settled by rules with no AI call; Claude applied the right rule on 96% of 300 claims, graded by a second AI; 1.5 cents on average per claim routed to Claude (1.19 cents across all 300 test claims); of every 100 claims, 65 pass the rules, 22 are caught by rules and 13 go to Claude](docs/cleared_panel.png)
 
 ## Architecture
 
