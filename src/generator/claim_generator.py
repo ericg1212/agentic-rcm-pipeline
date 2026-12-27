@@ -107,6 +107,8 @@ class ClaimGenerator:
         self.ncci_edit_version = ncci_edit_version
         self.holdout_unit = holdout_unit or GateConfig.HOLDOUT_UNIT
         self._rng = np.random.default_rng(seed)
+        # Separate stream: IDs repeat with the seed without shifting the claim draws
+        self._id_rng = np.random.default_rng(None if seed is None else [seed, 1])
         self._procedure_weights = get_procedure_weights()
         self._holdout_npis = _holdout_roster(SEED_NPIS, holdout_fraction)
         log.info(
@@ -163,7 +165,7 @@ class ClaimGenerator:
         proc = sample_procedure(self._procedure_weights, self._rng)
         charge = self._sample_charge(proc)
         return ClaimEvent(
-            claim_id=str(uuid.uuid4()),
+            claim_id=self._new_claim_id(),
             event_time=int(datetime.now(timezone.utc).timestamp() * 1000),
             service_date=self._sample_service_date(),
             provider_npi=sample_npi(self._rng),
@@ -197,7 +199,7 @@ class ClaimGenerator:
         charge = self._sample_charge(proc) if proc else 150.00
 
         return ClaimEvent(
-            claim_id=str(uuid.uuid4()),
+            claim_id=self._new_claim_id(),
             event_time=int(datetime.now(timezone.utc).timestamp() * 1000),
             service_date=self._sample_service_date(),
             provider_npi=sample_npi(self._rng),
@@ -212,6 +214,9 @@ class ClaimGenerator:
             ncci_edit_version=self.ncci_edit_version,
             is_holdout=is_holdout,
         )
+
+    def _new_claim_id(self) -> str:
+        return str(uuid.UUID(bytes=self._id_rng.bytes(16), version=4))
 
     def _sample_charge(self, proc: ProcedureWeight | None) -> float:
         if proc is None:

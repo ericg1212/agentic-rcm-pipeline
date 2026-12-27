@@ -18,7 +18,7 @@ slice to the LLM. This is the cost/latency defense: "X% of claims never touch th
 NCCI edit rules:
   PTP modifier_indicator=0: no bypass modifier is ever valid → HARD_FAIL
   PTP modifier_indicator=1: bypass is valid with appropriate modifier (59/XE/XS/XP/XU)
-    - modifier present → AMBIGUOUS (LLM must verify the bypass is clinically appropriate)
+    - modifier present → AMBIGUOUS (LLM reviews it; a person signs off). 25 counts on visit pairs
     - modifier absent  → HARD_FAIL
   MUE: units submitted > MUE limit → HARD_FAIL (no modifier bypass exists for MUE)
 """
@@ -38,6 +38,11 @@ log = structlog.get_logger(__name__)
 
 # NCCI bypass modifier codes — presence on a modifier_indicator=1 pair triggers AMBIGUOUS
 BYPASS_MODIFIERS: frozenset[str] = frozenset(["59", "XE", "XS", "XP", "XU"])
+
+
+def is_visit_code(code: str | None) -> bool:
+    """True for evaluation and management (E/M) visit codes, 99202-99499."""
+    return bool(code) and code.isdigit() and 99202 <= int(code) <= 99499
 
 
 class Route(str, enum.Enum):
@@ -192,7 +197,9 @@ class NCCIGate:
                         carc_code="CO-97",
                     ))
                 elif edit.modifier_indicator == "1":
-                    if has_bypass_modifier:
+                    # Modifier 25 reports a separate visit, so it counts only on a pair with a visit code
+                    separate_visit = "25" in modifiers and (is_visit_code(col1) or is_visit_code(col2))
+                    if has_bypass_modifier or separate_visit:
                         # Bypass modifier present — clinically valid? LLM must verify
                         ambiguous_ptp.append(NCCIViolation(
                             violation_type=ViolationType.PTP_BYPASS_UNVERIFIED,

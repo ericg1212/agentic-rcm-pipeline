@@ -7,7 +7,12 @@
 
 ---
 
-**Implementation status (2026-12-07):** the router compares raw model confidence against 0.92. Platt calibration is built and tested but not wired in. The text below is the target design.
+**Implementation status (2026-12-27):** a person signs off every claim the model scores. Auto-correct is built and tested but switched off (`AUTO_CORRECT_ENABLED=false`): the router puts the proposed modifier and the rule behind it in the review draft instead of applying it. Two reasons:
+
+- **The claim cannot prove the fix.** The rule table says a modifier is *allowed* on a pair; only the medical record shows the services were separate ([CMS modifier 59 guidance](https://www.cms.gov/files/document/mln1783722-proper-use-modifiers-59-xe-xp-xs-xu.pdf)). The claim does not carry the record, and the modifier changes what gets paid.
+- **The population is not there yet.** The fixable claims (indicator-1 pair, no modifier) are mostly low-value, so the rules gate flags them before the model sees them.
+
+Turning it on would need chart evidence on the claim, calibrated confidence and a compliance sign-off. The model has no "pass" action either: it cannot clear a claim for submission. The router compares raw confidence against 0.92; Platt calibration is built and tested but not wired in. The text below is the target design.
 
 ## Decision
 

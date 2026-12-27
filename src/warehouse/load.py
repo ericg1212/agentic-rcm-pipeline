@@ -83,6 +83,7 @@ TABLES: dict[str, dict[str, str]] = {
         "PROCEDURE_GROUP": "VARCHAR", "PAYER_ID": "VARCHAR", "RISK_SCORE": "INTEGER", "ANALYZED_AT": "TIMESTAMP",
     },
 }
+RULE_IDENTITY = ("SOURCE_TYPE", "CONTRACTOR_ID", "HCPCS_CODE", "ICD10_PREFIX", "COVERAGE_STATUS", "EFFECTIVE_DATE")
 KEYS = {
     "CLAIM_EVENTS": "CLAIM_ID", "GATE_DECISIONS": "CLAIM_ID", "LLM_SCORING_RESULTS": "CLAIM_ID",
     "ACTION_LOG": "ACTION_ID", "ADJUDICATION_OUTCOMES": "CLAIM_ID", "PAYER_RULES": "RULE_ID",
@@ -156,8 +157,16 @@ def build_rows(claims: list[dict], actions: list[dict], outcomes: list[dict], ga
 
     for event in actions:
         if "ACTION_ID" in event:  # audit record for a model-scored claim
-            rows["ACTION_LOG"].append({**event, "ACTION_TIMESTAMP": _timestamp(event.get("ACTION_TIMESTAMP")),
-                                       "LOADED_AT": now})
+            risk = event.get("RISK_SCORE")
+            rows["ACTION_LOG"].append({
+                **event,
+                # A replayed claim is audited twice; same claim and contents keep one row, the latest
+                "ACTION_ID": _id("action", event["CLAIM_ID"], event.get("INPUT_HASH") or event["ACTION_ID"]),
+                "ACTION_TIMESTAMP": _timestamp(event.get("ACTION_TIMESTAMP")),
+                # The model scores 0-100 and the gate 0-1; the table holds 0-1
+                "RISK_SCORE": None if risk is None else risk / 100,
+                "LOADED_AT": now,
+            })
             scoring = event.get("SCORING")
             if scoring:
                 rows["LLM_SCORING_RESULTS"].append({
@@ -168,6 +177,7 @@ def build_rows(claims: list[dict], actions: list[dict], outcomes: list[dict], ga
                     "PROMPT_VERSION": event.get("PROMPT_VERSION"),
                     "INPUT_HASH": event.get("INPUT_HASH"),
                     "SCORED_AT": _timestamp(scoring.get("SCORED_AT")),
+                    "RATIONALE": (scoring.get("RATIONALE") or "")[:2000],  # column limit; full text below
                     "FULL_RESPONSE": json.dumps(scoring, default=str),
                     "LOADED_AT": now,
                 })
@@ -210,13 +220,16 @@ def build_rows(claims: list[dict], actions: list[dict], outcomes: list[dict], ga
             })
 
     rows["PAYER_RULES"] = [
-        {**r, "EFFECTIVE_DATE": date.fromisoformat(r["EFFECTIVE_DATE"]) if r.get("EFFECTIVE_DATE") else None,
+        # Keyed on content, not the random ID, so a second load updates the rule instead of adding a copy
+        {**r, "RULE_ID": _id("rule", *(str(r.get(c)) for c in RULE_IDENTITY)),
+         "EFFECTIVE_DATE": date.fromisoformat(r["EFFECTIVE_DATE"]) if r.get("EFFECTIVE_DATE") else None,
          "INGESTED_AT": _timestamp(r.get("INGESTED_AT"))}
         for r in ingest_from_seed()
     ]
     records, _ = DenialClusterAnalyzer(denied_for_clustering).fit()
     rows["DENIAL_CLUSTERS"] = [
-        {**r.to_snowflake_row(), "ANALYZED_AT": _timestamp(r.to_snowflake_row()["ANALYZED_AT"])} for r in records
+        {**row, "CLUSTER_RECORD_ID": _id("cluster", row["CLAIM_ID"]), "ANALYZED_AT": _timestamp(row["ANALYZED_AT"])}
+        for row in (r.to_snowflake_row() for r in records)
     ]
     return rows
 

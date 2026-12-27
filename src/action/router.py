@@ -1,32 +1,28 @@
 ﻿# Copyright (c) 2026 Eric Grynspan. All rights reserved.
 """
-Layer 3 — Autonomous Action Router.
+Layer 3 — Action Router.
 
-Tiered confidence-gated autonomy (the routing decision tree):
+First match wins:
 
-  1. Holdout bypass    — holdout claims skip action entirely (control arm integrity)
-  2. Kill-switch       — when active, all claims FLAG; no auto-corrections fire
-  3. Escalation gate   — risk_score >= ESCALATE_RISK_MIN → escalate regardless of action
-                         PA pre-check, then a model "escalate", also escalate at any risk
-  4. Auto-correct gate — ALL three conditions required:
-                           a) LLM recommended "auto_correct"
-                           b) confidence >= AUTO_CORRECT_CONFIDENCE_MIN (0.92)
-                           c) submitted_charge <= AUTO_CORRECT_MAX_CHARGE ($500)
-                         + correction must be structurally possible (modifier add)
-  5. Flag              — anything else that is not an explicit "pass" (fail closed)
-  6. Pass              — explicit "pass" only (never over a gate HARD_FAIL), route to clearinghouse
+  1. Holdout           — control-arm claims skip action entirely
+  2. Kill-switch       — when active, every claim is flagged
+  3. Escalation gate   — risk_score >= ESCALATE_RISK_MIN, an unlikely prior
+                         authorization, or a model "escalate"
+  4. Auto-correct gate — off by default (AUTO_CORRECT_ENABLED). When on, all three
+                         must hold: model recommends "auto_correct", confidence
+                         >= AUTO_CORRECT_CONFIDENCE_MIN (0.92), and charge
+                         <= AUTO_CORRECT_MAX_CHARGE ($500), on a claim whose only
+                         problem is a missing modifier
+  5. Flag              — everything else goes to a person
 
-The three-condition auto-correct gate is the FCA defense:
-  - Condition (a): model must explicitly recommend correction, not just flag
-  - Condition (b): high confidence floor — uncertainty routes to human
-  - Condition (c): dollar ceiling — high-value claims need human sign-off
-All three failing safely: a claim never gets auto-corrected when any condition
-is uncertain. The floor and ceiling are configurable via ActionConfig.
+The model never clears a claim for submission. Claims reach it because a rule
+could not settle them or because they broke one, and what would settle them is
+the medical record, which the claim does not carry. A "pass" from the model is
+not in its action list and is flagged if one ever arrives.
 
-GOVERNING RULE REQUIREMENT (FCA compliance):
-  Every auto-correct cites the exact NCCI/LCD rule applied. This is the same
-  standard as a human biller annotating a correction in the portal — the
-  difference is the system does it consistently and logs it.
+What the person gets: the model's guidance, risk and likely denial code in a
+review draft and, when the only problem is a missing modifier, the proposed fix
+with the rule that allows it.
 """
 from __future__ import annotations
 
@@ -38,14 +34,16 @@ from textwrap import dedent
 import structlog
 
 from src.action.audit import AuditRecord, AppendOnlyAuditLog
-from src.action.corrections import attempt_modifier_correction
+from src.action.corrections import CorrectionResult, attempt_modifier_correction
 from src.action.kill_switch import KillSwitch
 from src.config.settings import ActionConfig, PAConfig
-from src.consumer.ncci_gate import GateDecision, Route
+from src.consumer.ncci_gate import GateDecision
 from src.reasoning.scorer import ScoringResult
 
 log = structlog.get_logger(__name__)
 
+# Keeps a draft inside RAW.ACTION_LOG.ESCALATION_DRAFT, VARCHAR(4000)
+DRAFT_GUIDANCE_MAX_CHARS = 2000
 VALID_ACTIONS = frozenset(["pass", "auto_correct", "flag", "hold", "escalate"])
 
 
@@ -151,8 +149,6 @@ class ActionRouter:
         score: ScoringResult,
         gate: GateDecision,
     ) -> ActionDecision:
-        claim_id = claim.get("claim_id", "")
-
         # 1. Holdout — bypass action entirely (control arm integrity)
         if claim.get("is_holdout"):
             return self._pass_decision(claim, score, reason="holdout_bypass")
@@ -185,27 +181,20 @@ class ActionRouter:
         if score.recommended_action == "escalate":
             return self._escalate_decision(claim, score, reason="MODEL_ESCALATE")
 
-        # 4. Auto-correct gate — all three conditions required
+        # 4. Auto-correct gate — opt-in, and all three conditions required
+        correction = attempt_modifier_correction(claim, gate)
         if (
-            score.recommended_action == "auto_correct"
+            correction is not None
+            and ActionConfig.AUTO_CORRECT_ENABLED
+            and score.recommended_action == "auto_correct"
             and score.confidence >= ActionConfig.AUTO_CORRECT_CONFIDENCE_MIN
             and float(claim.get("submitted_charge", 0)) <= ActionConfig.AUTO_CORRECT_MAX_CHARGE
         ):
-            correction = attempt_modifier_correction(claim, gate)
-            if correction is not None:
-                return self._auto_correct_decision(claim, score, correction)
-            # Correction not structurally possible — fall through to flag
-            log.debug("auto_correct_not_applicable", claim_id=claim_id)
+            return self._auto_correct_decision(claim, score, correction)
 
-        # 5. Flag — fail closed: only an explicit "pass" may reach the clearinghouse,
-        #    and a deterministic gate HARD_FAIL can never be cleared by the model
-        if gate.route == Route.HARD_FAIL and score.recommended_action == "pass":
-            return self._flag_decision(claim, score, reason="gate_hard_fail_not_overridable")
-        if score.recommended_action != "pass":
-            return self._flag_decision(claim, score, reason="llm_flag")
-
-        # 6. Pass — low risk
-        return self._pass_decision(claim, score, reason="low_risk")
+        # 5. Flag — fail closed: nothing the model says submits a claim
+        reason = "model_cannot_pass" if score.recommended_action == "pass" else "llm_flag"
+        return self._flag_decision(claim, score, reason=reason, correction=correction)
 
     # ------------------------------------------------------------------
     # Decision builders
@@ -236,6 +225,7 @@ class ActionRouter:
         score: ScoringResult,
         reason: str,
         kill_switch_active: bool = False,
+        correction: CorrectionResult | None = None,
     ) -> ActionDecision:
         return ActionDecision(
             action_id=str(uuid.uuid4()),
@@ -248,7 +238,11 @@ class ActionRouter:
             # The model may name no denial code; the routing rule that fired still governs.
             governing_rule_cited=score.predicted_denial_code or f"ROUTER:{reason}",
             correction_applied=None,
-            escalation_draft=None,
+            # No draft while the kill-switch is on (the model is not trusted) or after a router error
+            escalation_draft=(
+                None if kill_switch_active or reason.startswith("router_exception")
+                else _build_review_draft(claim, score, "REVIEW", correction)
+            ),
             reversible=True,
             kill_switch_active=kill_switch_active,
             corrected_claim=None,
@@ -285,7 +279,7 @@ class ActionRouter:
         reason: str | None = None,
         governing_rule: str | None = None,
     ) -> ActionDecision:
-        draft = _build_escalation_draft(claim, score)
+        draft = _build_review_draft(claim, score, "ESCALATION")
         rule_cited = governing_rule or score.predicted_denial_code or f"ROUTER:{reason or 'ESCALATE'}"
         return ActionDecision(
             action_id=str(uuid.uuid4()),
@@ -305,22 +299,34 @@ class ActionRouter:
 
 
 # ------------------------------------------------------------------
-# Escalation draft builder
+# Review draft builder
 # ------------------------------------------------------------------
 
-def _build_escalation_draft(claim: dict, score: ScoringResult) -> str:
+def _build_review_draft(
+    claim: dict,
+    score: ScoringResult,
+    kind: str,
+    correction: CorrectionResult | None = None,
+) -> str:
     """
-    Build a plain-text escalation draft for the human review queue.
-    The agent drafts the correction and cites the exact policy — the human just approves.
+    Build the plain-text draft a person reviews. kind is ESCALATION or REVIEW.
+    The agent prepares the case and any proposed fix; the person decides.
 
     Layout: BILLING GUIDANCE first so billing staff see the action instruction without
     scrolling past technical scores. RISK ASSESSMENT follows for reviewer verification.
     """
     driving = ", ".join(score.driving_fields) if score.driving_fields else "unspecified"
     denial_code = score.predicted_denial_code or "unknown"
+    guidance = score.rationale
+    if len(guidance) > DRAFT_GUIDANCE_MAX_CHARS:
+        guidance = guidance[:DRAFT_GUIDANCE_MAX_CHARS] + "... (full text in the scoring record)"
+    proposal = "none"
+    if correction is not None:
+        added = ", ".join(m for m in correction.after_value if m not in correction.before_value)
+        proposal = f"Add modifier {added}. NOT APPLIED. {correction.governing_rule_cited}."
 
     return dedent(f"""\
-        ESCALATION DRAFT — Human Review Required
+        {kind} DRAFT — Human Review Required
         ─────────────────────────────────────────
         Claim ID:        {claim.get("claim_id", "unknown")}
         Service Date:    {claim.get("service_date", "unknown")}
@@ -331,13 +337,16 @@ def _build_escalation_draft(claim: dict, score: ScoringResult) -> str:
         Submitted:       ${claim.get("submitted_charge", "0.00")}
 
         BILLING GUIDANCE
-        {score.rationale}
+        {guidance}
 
         RISK ASSESSMENT
         Risk Score:      {score.risk_score}/100
         Confidence:      {score.confidence:.0%}
         Predicted Code:  {denial_code}
         Driving Fields:  {driving}
+
+        PROPOSED FIX
+        {proposal}
 
         RECOMMENDED ACTION
         Review the billing guidance above and verify against clinical documentation.

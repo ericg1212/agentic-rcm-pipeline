@@ -1,20 +1,21 @@
 ﻿# Copyright (c) 2026 Eric Grynspan. All rights reserved.
 """
-Layer 3 — Auto-correction handlers.
+Layer 3 — Correction proposals.
 
-Only modifier additions are auto-correctable in v1. The decision criterion:
-  - Adding a missing bypass modifier is a paperwork fix with zero financial impact.
-    It does not change the billed amount — it only clarifies that two procedures
-    are distinct services, which they already are (per the LLM's verification).
-  - Unit reductions DO change the billed amount. That requires human sign-off
-    for compliance — auto-correcting units creates FCA exposure.
+One correction type: a missing NCCI bypass modifier. The rules gate reports it
+as a PTP pair with modifier_indicator=1 and no bypass modifier on the claim.
 
-The governing_rule_cited field on every correction is the FCA defense:
-"The system only acts where it can cite the exact rule it is applying."
+What this can and cannot decide:
+  - The rule table says a modifier is *allowed* on the pair. It does not say the
+    services were separate. Only the medical record can show that, and the claim
+    does not carry it.
+  - Adding the modifier turns a bundled line into a payable one, so it is a
+    billing decision, not a formatting fix.
+So the router attaches the proposal to the review draft for a person to accept
+or reject. It is applied without a person only when AUTO_CORRECT_ENABLED is set
+and the three-condition gate passes (ADR-004).
 
-v1 correction types: add_missing_modifier only.
-v2 candidates (require separate Critic Protocol session): unit normalization,
-  place-of-service fix, duplicate service detection.
+Unit reductions are never proposed: they change the billed amount.
 """
 from __future__ import annotations
 
@@ -23,15 +24,15 @@ from dataclasses import dataclass
 
 import structlog
 
-from src.consumer.ncci_gate import GateDecision, ViolationType
+from src.consumer.ncci_gate import GateDecision, ViolationType, is_visit_code
 
 log = structlog.get_logger(__name__)
 
-# The only modifier added by auto-correct in v1.
-# 59 (Distinct Procedural Service) is the canonical bypass — XE/XS/XP/XU are
-# more specific alternatives; v1 uses 59 universally and notes the specificity
-# upgrade as a Phase 2 refinement.
-AUTO_CORRECT_MODIFIER = "59"
+# 59 (Distinct Procedural Service) is the general bypass modifier; XE/XS/XP/XU are
+# more specific versions a person may prefer. When one code of the pair is an
+# office or hospital visit (E/M), the modifier for a separate visit is 25.
+DISTINCT_SERVICE_MODIFIER = "59"
+SEPARATE_VISIT_MODIFIER = "25"
 
 
 @dataclass
@@ -50,75 +51,46 @@ def attempt_modifier_correction(
     gate_decision: GateDecision,
 ) -> CorrectionResult | None:
     """
-    Attempt to add a missing NCCI bypass modifier.
+    Build the missing-modifier correction, or None when it does not apply.
 
-    Safe when:
-      - Gate found exactly a PTP_BYPASS_UNVERIFIED violation (modifier_indicator=1,
-        no bypass modifier present)
-      - No modifier_indicator=0 (hard ban) violations coexist
-      - Claim does not already have a bypass modifier (should be impossible given
-        gate routing logic, but verified defensively)
-
-    Returns None if the correction is not applicable or not safe.
+    Applies only when every violation on the claim is a modifier_indicator=1
+    pair with no bypass modifier, and one modifier answers all of them. A hard
+    ban, a unit-limit breach or a modifier that is already there means None.
+    The input claim is never changed.
     """
-    if not gate_decision.violations:
-        return None
-
-    # Reject if any hard-ban violation exists (modifier_indicator=0 → never correctable)
-    hard_bans = [
-        v for v in gate_decision.violations
-        if v.violation_type == ViolationType.PTP_NO_BYPASS
-        and v.modifier_indicator == "0"
+    violations = gate_decision.violations
+    fixable = [
+        v for v in violations
+        if v.violation_type == ViolationType.PTP_NO_BYPASS and v.modifier_indicator == "1"
     ]
-    if hard_bans:
-        log.debug(
-            "correction_blocked_hard_ban",
-            claim_id=claim.get("claim_id"),
-            codes=[(v.code, v.col2_code) for v in hard_bans],
-        )
+    if not violations or len(fixable) != len(violations):
         return None
 
-    # Find the unverified bypass violations (modifier_indicator=1, no modifier present)
-    unverified = [
-        v for v in gate_decision.violations
-        if v.violation_type == ViolationType.PTP_BYPASS_UNVERIFIED
-    ]
-    if not unverified:
-        return None
+    needed = {
+        SEPARATE_VISIT_MODIFIER if is_visit_code(v.code) or is_visit_code(v.col2_code) else DISTINCT_SERVICE_MODIFIER
+        for v in fixable
+    }
+    if len(needed) != 1:
+        return None  # one claim-level modifier cannot answer two different pairs
+    modifier = needed.pop()
 
-    # Sanity check: claim shouldn't already have a bypass modifier if gate said AMBIGUOUS
-    existing_modifiers: list[str] = list(claim.get("modifiers", []))
-    bypass_set = {"59", "XE", "XS", "XP", "XU"}
-    if bypass_set & set(existing_modifiers):
-        log.debug("correction_skipped_modifier_present", claim_id=claim.get("claim_id"))
-        return None
-
-    # Build governing rule citation from the first unverified violation
-    v = unverified[0]
-    governing_rule = (
-        f"NCCI PTP edit {v.code}-{v.col2_code}, modifier_indicator=1: "
-        f"separate billing is valid with bypass modifier when services are clinically distinct. "
-        f"LLM confirmed procedures are distinct services. Adding modifier {AUTO_CORRECT_MODIFIER}."
-    )
-
+    before = list(claim.get("modifiers", []))
+    after = [*before, modifier]
     corrected = copy.deepcopy(claim)
-    new_modifiers = existing_modifiers + [AUTO_CORRECT_MODIFIER]
-    corrected["modifiers"] = new_modifiers
+    corrected["modifiers"] = after
 
-    log.info(
-        "correction_applied",
-        claim_id=claim.get("claim_id"),
-        correction_type="add_missing_modifier",
-        modifier_added=AUTO_CORRECT_MODIFIER,
-        violations_addressed=[f"{v.code}-{v.col2_code}" for v in unverified],
-    )
+    pairs = [f"{v.code}-{v.col2_code}" for v in fixable]
+    log.info("correction_built", claim_id=claim.get("claim_id"), modifier=modifier, pairs=pairs)
 
     return CorrectionResult(
         claim_id=claim.get("claim_id", ""),
         correction_type="add_missing_modifier",
         field_corrected="modifiers",
-        before_value=existing_modifiers,
-        after_value=new_modifiers,
-        governing_rule_cited=governing_rule,
+        before_value=before,
+        after_value=after,
+        governing_rule_cited=(
+            f"NCCI PTP edit {pairs[0]}, modifier_indicator=1: modifier {modifier} is allowed "
+            f"only when the record documents a separate service"
+        ),
         corrected_claim=corrected,
     )

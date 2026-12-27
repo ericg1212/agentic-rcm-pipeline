@@ -93,6 +93,10 @@ class GateConfig:
 
 
 class ActionConfig:
+    # Off by default: a missing modifier is proposed to a person, never applied.
+    # The claim carries no chart note, so nothing here can show that the two
+    # services were separate, and adding the modifier changes what gets paid.
+    AUTO_CORRECT_ENABLED = os.getenv("AUTO_CORRECT_ENABLED", "false").lower() == "true"
     # LLM confidence floor for autonomous auto-correct
     AUTO_CORRECT_CONFIDENCE_MIN = float(os.getenv("AUTO_CORRECT_CONFIDENCE_MIN", "0.92"))
     # Dollar-value ceiling for autonomous auto-correct (claims above go to human queue)

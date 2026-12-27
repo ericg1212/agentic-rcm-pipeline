@@ -108,7 +108,7 @@ def _build_demo_store(
 def _build_demo_audit_log(n: int = 200, seed: int = 42) -> AppendOnlyAuditLog:
     rng = random.Random(seed)
     log = AppendOnlyAuditLog()
-    actions = ["auto_correct", "flag", "flag", "flag", "pass", "escalate"]
+    actions = ["flag", "flag", "flag", "escalate"]  # what the router can do on default settings
     base_ts = datetime.now(timezone.utc) - timedelta(hours=6)
     for i in range(n):
         log.append(AuditRecord(
@@ -119,7 +119,7 @@ def _build_demo_audit_log(n: int = 200, seed: int = 42) -> AppendOnlyAuditLog:
             action_timestamp=(base_ts + timedelta(minutes=i)).isoformat(),
             confidence=rng.uniform(0.75, 0.99),
             risk_score=rng.randint(20, 95),
-            governing_rule_cited="NCCI PTP 93000-93005 | Modifier 59" if rng.random() > 0.6 else None,
+            governing_rule_cited="NCCI PTP 93000-93005" if rng.random() > 0.6 else None,
             correction_applied=None,
             escalation_draft=None,
             reversible=True,
@@ -198,7 +198,8 @@ def main() -> None:
 
     col1.metric("Pass", action_counts["pass"], help="Routed to clearinghouse")
     col2.metric("Auto-Corrected", action_counts["auto_correct"],
-                f"{action_counts['auto_correct']/total:.1%}")
+                f"{action_counts['auto_correct']/total:.1%}",
+                help="Off by default: fixes are proposed to a person")
     col3.metric("Flagged", action_counts["flag"],
                 f"{action_counts['flag']/total:.1%}")
     col4.metric("Escalated", action_counts["escalate"],

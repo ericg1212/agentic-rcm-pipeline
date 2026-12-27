@@ -11,9 +11,12 @@
   Keystone mart table: joins every claim to its gate decision and LLM score.
 
   Claims that never reached the LLM (PASS, holdout) have NULL for all llm_* columns.
-  final_risk_score and final_action represent the pipeline's actual decision:
-    - LLM decision when available
-    - Deterministic gate fallback otherwise
+  final_risk_score is the LLM score when available, the gate score otherwise.
+  final_action is what the pipeline did, read from the action log:
+    - holdout claims are submitted untouched, so 'pass'
+    - the routed action for every flagged, scored or escalated claim
+    - the gate result for claims with no action row
+  recommended_action keeps what the LLM asked for, which the router can overrule.
 
   Used by:
     - Streamlit hero row (clean claim rate: intervention vs holdout)
@@ -31,6 +34,22 @@ gate as (
 
 scores as (
     select * from {{ ref('stg_llm_scoring_results') }}
+),
+
+-- Latest action per claim; a resubmitted claim can have more than one
+actions as (
+    select claim_id, action_taken
+    from (
+        select
+            claim_id,
+            action_taken,
+            row_number() over (
+                partition by claim_id
+                order by action_timestamp desc, action_id
+            )                                   as recency
+        from {{ source('raw', 'ACTION_LOG') }}
+    ) ranked
+    where recency = 1
 ),
 
 joined as (
@@ -75,15 +94,13 @@ joined as (
         -- Final risk: LLM when available, gate score otherwise
         coalesce(s.risk_score, g.risk_score)    as final_risk_score,
 
-        -- Final action: LLM recommendation when available, deterministic otherwise
-        coalesce(
-            s.recommended_action,
-            case g.gate_route
-                when 'pass'      then 'pass'
-                when 'hard_fail' then 'flag'
-                else                  'flag'
-            end
-        )                                       as final_action,
+        -- Final action: what the pipeline did, not what the LLM recommended
+        case
+            when c.is_holdout                   then 'pass'
+            when a.action_taken is not null     then a.action_taken
+            when g.gate_route = 'pass'          then 'pass'
+            else                                     'flag'
+        end                                     as final_action,
 
         -- Final denial code: LLM prediction when available, gate CARC otherwise
         coalesce(s.predicted_denial_code, g.deterministic_carc)
@@ -103,6 +120,8 @@ joined as (
         on c.claim_id = g.claim_id
     left join scores s
         on c.claim_id = s.claim_id
+    left join actions a
+        on c.claim_id = a.claim_id
 )
 
 select * from joined

@@ -2,16 +2,16 @@
 """
 Layer 3 — Append-only action audit log.
 
-Every autonomous action is logged here before execution. The log is the
-FCA defense: every auto-correct cites the governing rule; every escalation
-captures the LLM's rationale; every kill-switch override is stamped.
+Every routing decision is logged here. Each flag and escalation carries the
+review draft with the LLM's rationale; an auto-correct (off by default) cites
+the governing rule; every kill-switch override is stamped.
 
 Append-only contract (by convention, not enforced):
   - Append-only. No updates, no deletes.
   - Each record is a point-in-time snapshot: what the system decided,
     why, what rule it cited, and whether the action is reversible.
   - Reversible=True on auto-corrections (modifier add can be removed).
-  - Reversible=False on escalations (human has already reviewed).
+  - Reversible=False on escalations (a person makes the final call).
 
 v1: in-process list. Production upgrade: write to RAW.ACTION_LOG in
 Snowflake via Snowpipe Streaming or batch insert.
