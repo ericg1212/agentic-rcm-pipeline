@@ -20,7 +20,7 @@
 > **End to end:** `claims.raw` → rules gate → `claims.scored` → LLM scorer → action router → audit record on `claims.actions` (`make consumer`, `make scorer`). A payer responder publishes adjudications (`make payer`); the outcome consumer compares arms, watches for drift and trips the shared kill switch (`make outcomes`); the loader rebuilds the warehouse and dbt models it (`make warehouse dbt-build`). Real 835 remittance files are not public, so the responder stands in for the payer with denial odds that ignore the study arm: it exercises the measurement path and is not evidence of payer behavior. Every model-scored claim gets an audit record; passes and low-value hard fails are handled by the gate.
 
 ```mermaid
-%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":28,"rankSpacing":34,"padding":12,"wrappingWidth":320,"subGraphTitleMargin":{"top":6,"bottom":10}},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","primaryTextColor":"#E8EEF6","textColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#0F1B2D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#9FB3CC"}}}%%
+%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":16,"rankSpacing":24,"padding":8,"wrappingWidth":320,"subGraphTitleMargin":{"top":2,"bottom":4}},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","primaryTextColor":"#E8EEF6","textColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#0F1B2D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#9FB3CC"}}}%%
 flowchart TB
     classDef step fill:#1B2D47,stroke:#4A6385,stroke-width:1px,color:#E8EEF6
     classDef gate fill:#1B2D47,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
@@ -41,7 +41,7 @@ flowchart TB
     end
     subgraph S4["4 · LEARN"]
         direction LR
-        O["Payer outcomes<br/>835 stand-in"] --> M{{"Drift + lift monitor<br/>kill switch: stage 2 flags only"}} ~~~ W["Snowflake + dbt<br/>4 marts"]
+        O["Payer outcomes<br/>835 stand-in"] --> M{{"Drift + lift monitor<br/>can switch stage 2 to flag-only"}} ~~~ W["Snowflake + dbt<br/>4 marts"]
     end
     S1 --> S2 --> S3 --> S4
 
