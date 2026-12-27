@@ -20,35 +20,33 @@
 > **End to end:** `claims.raw` → rules gate → `claims.scored` → LLM scorer → action router → audit record on `claims.actions` (`make consumer`, `make scorer`). A payer responder publishes adjudications (`make payer`); the outcome consumer compares arms, watches for drift and trips the shared kill switch (`make outcomes`); the loader rebuilds the warehouse and dbt models it (`make warehouse dbt-build`). Real 835 remittance files are not public, so the responder stands in for the payer with denial odds that ignore the study arm: it exercises the measurement path and is not evidence of payer behavior. Every model-scored claim gets an audit record; passes and low-value hard fails are handled by the gate.
 
 ```mermaid
-%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":16,"rankSpacing":24,"padding":8,"wrappingWidth":320,"subGraphTitleMargin":{"top":2,"bottom":4}},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","primaryTextColor":"#E8EEF6","textColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#0F1B2D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#9FB3CC"}}}%%
+%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"basis","nodeSpacing":22,"rankSpacing":30,"padding":8,"diagramPadding":4,"wrappingWidth":300},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
 flowchart TB
-    classDef step fill:#1B2D47,stroke:#4A6385,stroke-width:1px,color:#E8EEF6
-    classDef gate fill:#1B2D47,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
-    classDef key fill:#E69F00,stroke:#E69F00,color:#0F1B2D
-    classDef result fill:#1B2D47,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
+    classDef src fill:#16263D,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
+    classDef proc fill:#16263D,stroke:#009E73,stroke-width:2px,color:#E8EEF6
+    classDef gate fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
+    classDef key fill:#E69F00,stroke:#E69F00,stroke-width:2px,color:#0F1B2D
+    classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
+    classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
+    G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Rules gate</b><br/>87% need no AI call"]
+    K -->|schema error| DLQ["Dead-letter<br/>topic"]
+    K -->|10% holdout| CLR
+    N -->|65% pass| CLR["Cleared<br/>to submit"]
+    N -->|13% ambiguous or high-value| LLM["Claude tool-use<br/>6 tools · 1.5¢ per claim"]
+    N -->|22% low-value fail| AUD[("Audit trail<br/>claims.actions")]
+    LLM --> AR{{"Action router<br/>auto-correct needs 3 of 3"}}
+    AR -->|pass / auto-correct| CLR
+    AR -->|flag / escalate| HQ["Human<br/>review"]
+    AR --> AUD
+    AUD -.-> WH[("Snowflake + dbt<br/>4 marts")]
+    PAY["Payer outcomes<br/>835 stand-in"] --> FB["Drift monitor<br/>kill switch"] -.->|drift: flag only| AR
 
-    subgraph S1["1 · STREAM · Kafka"]
-        direction LR
-        A["Claim generator<br/>35% injected violations"] --> B[("claims.raw")] --> H{{"10% holdout<br/>control arm, skips stage 2"}}
-    end
-    subgraph S2["2 · DECIDE"]
-        direction LR
-        K["<b>Rules gate</b><br/>87% need no AI call"] -->|13%| C["Claude tool-use<br/>6 tools, 1.5¢ per claim"] --> R{{"Action router<br/>auto-correct needs 3 of 3"}}
-    end
-    subgraph S3["3 · ACT"]
-        direction LR
-        P["<b>Submit</b><br/>passed or corrected"] ~~~ Q["<b>Human review</b><br/>escalations drafted"] ~~~ L[("<b>Audit trail</b><br/>claims.actions")]
-    end
-    subgraph S4["4 · LEARN"]
-        direction LR
-        O["Payer outcomes<br/>835 stand-in"] --> M{{"Drift + lift monitor<br/>can switch stage 2 to flag-only"}} ~~~ W["Snowflake + dbt<br/>4 marts"]
-    end
-    S1 --> S2 --> S3 --> S4
-
-    class A,B,C,O,W step
-    class H,R,M gate
-    class K key
-    class P,Q,L result
+    class G,K,PAY src
+    class DLQ,LLM,WH proc
+    class AR gate
+    class N key
+    class CLR,HQ,AUD out
+    class FB orch
 ```
 
 ### How it works
