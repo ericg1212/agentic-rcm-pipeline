@@ -32,7 +32,7 @@ flowchart TB
     N -->|65% pass| CLR["Cleared<br/>to submit"]
     N -->|13% to AI| LLM["Claude tool-use<br/>6 tools · 1.5¢ per claim"]
     N -->|22% flagged| HQ["Human<br/>review"]
-    LLM --> AR{{"Action router<br/>auto-correct needs 3 of 3<br/>drift trips a kill switch"}}
+    LLM --> AR{{"Action router<br/>auto-correct: 3 checks must pass<br/>kill switch if denials shift"}}
     AR -->|pass or fix| CLR
     AR -->|every decision| AUD[("Audit trail<br/>claims.actions")]
     AR -->|flag or escalate| HQ
