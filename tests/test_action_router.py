@@ -5,6 +5,8 @@ Tests for Layer 3 — ActionRouter, KillSwitch, AppendOnlyAuditLog, corrections.
 from __future__ import annotations
 
 import itertools
+import re
+import sqlite3
 from datetime import datetime, timezone
 
 import pytest
@@ -13,8 +15,9 @@ from src.action.audit import AuditRecord, AppendOnlyAuditLog
 from src.action.corrections import attempt_modifier_correction
 from src.action.kill_switch import KillSwitch
 from src.action.router import ActionRouter
-from src.config.settings import ActionConfig
-from src.consumer.ncci_gate import GateDecision, NCCIGate, NCCIViolation, Route, ViolationType
+from src.config.settings import ROOT, ActionConfig
+from src.consumer.ncci_gate import NCCIGate, Route
+from src.generator.claim_generator import ClaimGenerator
 from src.reasoning.scorer import ScoringResult
 
 
@@ -22,11 +25,17 @@ from src.reasoning.scorer import ScoringResult
 # Fixtures
 # ---------------------------------------------------------------------------
 
+@pytest.fixture(scope="module")
+def gate():
+    """The real rules gate, so these tests only see claims the pipeline can produce."""
+    loaded = NCCIGate()
+    loaded.load()
+    return loaded
+
+
 @pytest.fixture()
-def loaded_gate():
-    gate = NCCIGate()
-    gate.load()
-    return gate
+def auto_correct_on(monkeypatch):
+    monkeypatch.setattr(ActionConfig, "AUTO_CORRECT_ENABLED", True)
 
 
 @pytest.fixture()
@@ -85,30 +94,9 @@ def _make_claim(
     }
 
 
-def _make_pass_gate() -> GateDecision:
-    return GateDecision(route=Route.PASS, risk_score=0.0)
-
-
-def _make_ambiguous_gate() -> GateDecision:
-    v = NCCIViolation(
-        violation_type=ViolationType.PTP_BYPASS_UNVERIFIED,
-        code="93000",
-        col2_code="93005",
-        modifier_indicator="1",
-        carc_code="CO-4",
-    )
-    return GateDecision(route=Route.AMBIGUOUS, risk_score=0.65, violations=[v])
-
-
-def _make_hard_fail_gate() -> GateDecision:
-    v = NCCIViolation(
-        violation_type=ViolationType.PTP_NO_BYPASS,
-        code="93000",
-        col2_code="93005",
-        modifier_indicator="0",
-        carc_code="CO-97",
-    )
-    return GateDecision(route=Route.HARD_FAIL, risk_score=0.90, violations=[v], deterministic_carc="CO-97")
+VISIT_PAIR = ["20610", "99213"]      # indicator 1: fixable, one code is a visit
+PROCEDURE_PAIR = ["11042", "97597"]  # indicator 1: fixable, neither code is a visit
+BANNED_PAIR = ["93000", "93005"]     # indicator 0: no modifier is ever valid
 
 
 # ---------------------------------------------------------------------------
@@ -193,69 +181,65 @@ def test_audit_log_auto_correct_rate():
 # Corrections
 # ---------------------------------------------------------------------------
 
-def test_modifier_correction_adds_59():
-    claim = _make_claim(modifiers=[])
-    gate = _make_ambiguous_gate()
-    result = attempt_modifier_correction(claim, gate)
+def test_modifier_correction_adds_59(gate):
+    claim = _make_claim(procedure_codes=PROCEDURE_PAIR)
+    result = attempt_modifier_correction(claim, gate.evaluate(claim))
     assert result is not None
     assert result.correction_type == "add_missing_modifier"
-    assert "59" in result.after_value
-    assert result.governing_rule_cited is not None
-    assert "93000" in result.governing_rule_cited
+    assert result.after_value == ["59"]
+    assert "11042-97597" in result.governing_rule_cited
+    assert claim["modifiers"] == []  # the input is never changed
+    assert result.corrected_claim["modifiers"] == ["59"]
+    assert gate.evaluate(result.corrected_claim).route == Route.AMBIGUOUS
 
 
-def test_modifier_correction_blocked_by_hard_ban():
-    claim = _make_claim()
-    gate = _make_hard_fail_gate()  # modifier_indicator=0 → no bypass ever valid
-    result = attempt_modifier_correction(claim, gate)
-    assert result is None
+def test_modifier_correction_uses_25_when_the_pair_has_a_visit(gate):
+    claim = _make_claim(procedure_codes=VISIT_PAIR)
+    result = attempt_modifier_correction(claim, gate.evaluate(claim))
+    assert result is not None and result.after_value == ["25"]
+    assert gate.evaluate(result.corrected_claim).route == Route.AMBIGUOUS
 
 
-def test_modifier_correction_skipped_when_modifier_present():
-    claim = _make_claim(modifiers=["59"])
-    gate = _make_ambiguous_gate()
-    result = attempt_modifier_correction(claim, gate)
-    assert result is None
+def test_modifier_correction_blocked_by_hard_ban(gate):
+    claim = _make_claim(procedure_codes=BANNED_PAIR)
+    assert attempt_modifier_correction(claim, gate.evaluate(claim)) is None
 
 
-def test_modifier_correction_does_not_mutate_original():
-    claim = _make_claim(modifiers=[])
-    gate = _make_ambiguous_gate()
-    attempt_modifier_correction(claim, gate)
-    assert claim["modifiers"] == []
+def test_modifier_correction_skipped_when_modifier_present(gate):
+    claim = _make_claim(procedure_codes=VISIT_PAIR, modifiers=["59"])
+    assert attempt_modifier_correction(claim, gate.evaluate(claim)) is None
 
 
-def test_modifier_correction_corrected_claim_has_modifier():
-    claim = _make_claim(modifiers=[])
-    gate = _make_ambiguous_gate()
-    result = attempt_modifier_correction(claim, gate)
-    assert result is not None
-    assert "59" in result.corrected_claim["modifiers"]
+def test_example_settings_file_matches_the_defaults():
+    """Copying .env.example to .env is a setup step; blank thresholds used to stop every command."""
+    text = (ROOT / ".env.example").read_text(encoding="utf-8-sig")
+    example = dict(re.findall(r"^(AUTO_CORRECT_\w+|ESCALATE_RISK_MIN)=(.*)$", text, re.M))
+    assert example["AUTO_CORRECT_ENABLED"] == str(ActionConfig.AUTO_CORRECT_ENABLED).lower() == "false"
+    for name in ("AUTO_CORRECT_CONFIDENCE_MIN", "AUTO_CORRECT_MAX_CHARGE", "ESCALATE_RISK_MIN"):
+        assert float(example[name]) == getattr(ActionConfig, name), name
 
 
 # ---------------------------------------------------------------------------
 # ActionRouter — routing logic
 # ---------------------------------------------------------------------------
 
-def test_holdout_claim_passes_without_action(router):
+def test_holdout_claim_passes_without_action(router, gate):
     claim = _make_claim(is_holdout=True)
     score = _make_scoring_result(risk_score=80, action="flag")
-    gate = _make_ambiguous_gate()
-    decision = router.route(claim, score, gate)
+    decision = router.route(claim, score, gate.evaluate(claim))
     assert decision.action_taken == "pass"
 
 
-def test_kill_switch_forces_flag(router):
+def test_kill_switch_forces_flag(router, gate):
     router.kill_switch.activate("test")
     claim = _make_claim()
     score = _make_scoring_result(risk_score=10, confidence=0.99, action="auto_correct")
-    gate = _make_ambiguous_gate()
-    decision = router.route(claim, score, gate)
+    decision = router.route(claim, score, gate.evaluate(claim))
     assert decision.action_taken == "flag"
     assert decision.kill_switch_active is True
 
 
-def test_escalation_gate_overrides_auto_correct(router):
+def test_escalation_gate_overrides_auto_correct(router, gate):
     threshold = int(ActionConfig.ESCALATE_RISK_MIN * 100)
     claim = _make_claim(charge=100.0)
     score = _make_scoring_result(
@@ -263,64 +247,65 @@ def test_escalation_gate_overrides_auto_correct(router):
         confidence=0.99,
         action="auto_correct",
     )
-    gate = _make_ambiguous_gate()
-    decision = router.route(claim, score, gate)
+    decision = router.route(claim, score, gate.evaluate(claim))
     assert decision.action_taken == "escalate"
 
 
-def test_auto_correct_fires_when_all_conditions_met(router):
-    claim = _make_claim(charge=200.0, modifiers=[])
+def test_auto_correct_fires_only_when_switched_on(router, gate, monkeypatch):
+    """Off, the fix goes to a person as a proposal. On, it is applied and cited."""
+    claim = _make_claim(charge=200.0, procedure_codes=VISIT_PAIR)
     score = _make_scoring_result(
         risk_score=50,
         confidence=ActionConfig.AUTO_CORRECT_CONFIDENCE_MIN,
         action="auto_correct",
     )
-    gate = _make_ambiguous_gate()
-    decision = router.route(claim, score, gate)
-    assert decision.action_taken == "auto_correct"
-    assert decision.governing_rule_cited is not None
-    assert decision.reversible is True
-    assert decision.corrected_claim is not None
+    proposed = router.route(claim, score, gate.evaluate(claim))
+    assert proposed.action_taken == "flag"
+    assert proposed.corrected_claim is None and proposed.correction_applied is None
+    assert "Add modifier 25. NOT APPLIED." in proposed.escalation_draft
+
+    monkeypatch.setattr(ActionConfig, "AUTO_CORRECT_ENABLED", True)
+    applied = router.route(claim, score, gate.evaluate(claim))
+    assert applied.action_taken == "auto_correct"
+    assert "20610-99213" in applied.governing_rule_cited
+    assert applied.reversible is True
+    assert applied.corrected_claim["modifiers"] == ["25"]
 
 
-def test_auto_correct_blocked_by_low_confidence(router):
-    claim = _make_claim(charge=200.0)
+def test_auto_correct_blocked_by_low_confidence(router, gate, auto_correct_on):
+    claim = _make_claim(charge=200.0, procedure_codes=VISIT_PAIR)
     score = _make_scoring_result(
         risk_score=50,
         confidence=ActionConfig.AUTO_CORRECT_CONFIDENCE_MIN - 0.01,
         action="auto_correct",
     )
-    gate = _make_ambiguous_gate()
-    decision = router.route(claim, score, gate)
-    assert decision.action_taken == "flag"
+    assert router.route(claim, score, gate.evaluate(claim)).action_taken == "flag"
 
 
-def test_auto_correct_blocked_by_high_charge(router):
-    claim = _make_claim(charge=ActionConfig.AUTO_CORRECT_MAX_CHARGE + 1)
+def test_auto_correct_blocked_by_high_charge(router, gate, auto_correct_on):
+    claim = _make_claim(charge=ActionConfig.AUTO_CORRECT_MAX_CHARGE + 1, procedure_codes=VISIT_PAIR)
     score = _make_scoring_result(
         risk_score=50,
         confidence=ActionConfig.AUTO_CORRECT_CONFIDENCE_MIN,
         action="auto_correct",
     )
-    gate = _make_ambiguous_gate()
-    decision = router.route(claim, score, gate)
-    assert decision.action_taken == "flag"
+    assert router.route(claim, score, gate.evaluate(claim)).action_taken == "flag"
 
 
-def test_flag_action_routes_to_flag(router):
+def test_flag_action_routes_to_flag(router, gate):
     claim = _make_claim()
     score = _make_scoring_result(risk_score=60, action="flag")
-    gate = _make_pass_gate()
-    decision = router.route(claim, score, gate)
+    decision = router.route(claim, score, gate.evaluate(claim))
     assert decision.action_taken == "flag"
+    assert "REVIEW DRAFT" in decision.escalation_draft
+    assert score.rationale in decision.escalation_draft
 
 
-def test_escalate_builds_draft(router):
+def test_escalate_builds_draft(router, gate):
     threshold = int(ActionConfig.ESCALATE_RISK_MIN * 100)
     claim = _make_claim()
     score = _make_scoring_result(risk_score=threshold + 5, action="hold")
-    gate = _make_pass_gate()
-    decision = router.route(claim, score, gate)
+    decision = router.route(claim, score, gate.evaluate(claim))
     assert decision.action_taken == "escalate"
     assert decision.escalation_draft is not None
     assert "ESCALATION DRAFT" in decision.escalation_draft
@@ -329,66 +314,66 @@ def test_escalate_builds_draft(router):
     assert decision.reversible is False
 
 
-def test_model_escalate_below_risk_floor_reaches_a_human(router):
-    score = _make_scoring_result(risk_score=60, action="escalate")
-    decision = router.route(_make_claim(), score, _make_pass_gate())
+def test_model_escalate_below_risk_floor_reaches_a_human(router, gate):
+    claim = _make_claim()
+    decision = router.route(claim, _make_scoring_result(risk_score=60, action="escalate"), gate.evaluate(claim))
     assert decision.action_taken == "escalate"
     assert decision.escalation_draft is not None
     assert decision.governing_rule_cited
 
 
-def test_unrecognised_action_is_flagged_not_passed(router):
-    score = _make_scoring_result(risk_score=10, action="something_new")
-    decision = router.route(_make_claim(), score, _make_pass_gate())
+def test_unrecognised_action_is_flagged_not_passed(router, gate):
+    claim = _make_claim()
+    decision = router.route(claim, _make_scoring_result(risk_score=10, action="something_new"), gate.evaluate(claim))
     assert decision.action_taken == "flag"
 
 
-def test_routing_safety_rules_hold_for_every_combination():
-    """Every action x risk x confidence x charge x kill switch x holdout."""
+def test_routing_safety_rules_hold_for_every_combination(gate, monkeypatch):
+    """Every claim shape x action x risk x confidence x charge x kill switch x holdout x auto-correct setting."""
     floor = int(ActionConfig.ESCALATE_RISK_MIN * 100)
     min_conf = ActionConfig.AUTO_CORRECT_CONFIDENCE_MIN
     max_charge = ActionConfig.AUTO_CORRECT_MAX_CHARGE
+    shapes = [(BANNED_PAIR, []), (VISIT_PAIR, []), (VISIT_PAIR, ["59"]), (["99213"], [])]
     cases = itertools.product(
+        shapes,
         ["auto_correct", "flag", "hold", "escalate", "pass", "something_new"],
         [0, floor - 1, floor, 100],
         [min_conf - 0.01, min_conf],
         [max_charge, max_charge + 0.01],
         [False, True],  # kill switch
         [False, True],  # holdout
+        [False, True],  # auto-correct enabled
     )
+    corrected = 0
     for case in cases:
-        action, risk, conf, charge, killed, holdout = case
+        (codes, modifiers), action, risk, conf, charge, killed, holdout, enabled = case
+        monkeypatch.setattr(ActionConfig, "AUTO_CORRECT_ENABLED", enabled)
         router = ActionRouter()
         if killed:
             router.kill_switch.activate("test")
         score = _make_scoring_result(risk_score=risk, confidence=conf, action=action)
-        claim = _make_claim(charge=charge, is_holdout=holdout)
-        taken = router.route(claim, score, _make_ambiguous_gate()).action_taken
+        claim = _make_claim(charge=charge, is_holdout=holdout, modifiers=modifiers, procedure_codes=codes)
+        taken = router.route(claim, score, gate.evaluate(claim)).action_taken
 
         if holdout:
             assert taken == "pass", case
             continue
-        if taken == "pass":
-            assert action == "pass" and not killed and risk < floor, case
+        assert taken != "pass", case  # only the holdout arm skips review
         if taken == "auto_correct":
+            corrected += 1
+            assert enabled and codes == VISIT_PAIR and not modifiers, case
             assert action == "auto_correct" and not killed and risk < floor, case
             assert conf >= min_conf and charge <= max_charge, case
         if not killed and (action == "escalate" or risk >= floor):
             assert taken == "escalate", case
+    assert corrected == 2  # the two risk levels under the floor, everything else blocked
 
 
-def test_every_route_call_appends_to_audit_log(router):
-    claims = [_make_claim() for _ in range(5)]
-    for claim in claims:
-        router.route(claim, _make_scoring_result(), _make_pass_gate())
-    assert len(router.audit_log) == 5
-
-
-def test_audit_record_has_required_fields(router):
+def test_every_route_call_appends_a_complete_audit_record(router, gate):
     claim = _make_claim()
-    score = _make_scoring_result()
-    gate = _make_pass_gate()
-    router.route(claim, score, gate)
+    for _ in range(5):
+        router.route(claim, _make_scoring_result(), gate.evaluate(claim))
+    assert len(router.audit_log) == 5
     record = list(router.audit_log)[0]
     assert record.action_id is not None
     assert record.claim_id == "claim-001"
@@ -396,8 +381,44 @@ def test_audit_record_has_required_fields(router):
     assert record.action_timestamp is not None
 
 
-def test_llm_pass_cannot_clear_a_gate_hard_fail(router):
-    """A deterministic gate HARD_FAIL may only end as flag/escalate, never pass."""
-    score = _make_scoring_result(risk_score=10, confidence=0.99, action="pass")
-    decision = router.route(_make_claim(charge=1000.0), score, _make_hard_fail_gate())
-    assert decision.action_taken != "pass"
+def test_model_never_submits_or_changes_a_generated_claim(gate):
+    """Default settings: 2,000 generated claims, every answer the model could give, all end with a person."""
+    generator = ClaimGenerator(seed=42)
+    router = ActionRouter()
+    for _ in range(2_000):
+        claim = generator.generate_one().to_dict()
+        decision = gate.evaluate(claim)
+        if claim["is_holdout"] or decision.route == Route.PASS:
+            continue
+        for action in ("auto_correct", "flag", "hold", "escalate", "pass"):
+            routed = router.route(claim, _make_scoring_result(risk_score=10, confidence=0.99, action=action), decision)
+            assert routed.action_taken in {"flag", "escalate"}, (claim, action)
+            assert routed.corrected_claim is None and routed.escalation_draft
+
+
+def test_risk_mart_reports_the_action_taken_not_the_recommendation():
+    """The mart's SQL on three claims: one the router overruled, one holdout, one cleared by the rules."""
+    sql = (ROOT / "dbt" / "models" / "marts" / "fct_claim_risk_scores.sql").read_text(encoding="utf-8-sig")
+    sql = re.sub(r"\{\{\s*config\(.*?\)\s*\}\}", "", sql, flags=re.S)
+    sql = re.sub(r"\{\{\s*(?:ref\('|source\('raw',\s*')(\w+)'\)\s*\}\}", r"\1", sql)
+    con = sqlite3.connect(":memory:")
+    con.executescript("""
+        create table stg_claim_events (claim_id, event_time, service_date, provider_npi, payer_id, claim_type,
+            place_of_service, submitted_charge_usd, ncci_edit_version, is_holdout);
+        create table stg_gate_decisions (claim_id, gate_route, risk_score, deterministic_carc, is_pass,
+            requires_intervention);
+        create table stg_llm_scoring_results (claim_id, score_id, model_id, prompt_version, risk_score, confidence,
+            predicted_denial_code, driving_fields_str, recommended_action, rationale, latency_ms, input_tokens,
+            output_tokens, is_auto_correct, is_escalate);
+        create table ACTION_LOG (action_id, claim_id, action_taken, action_timestamp);
+        insert into stg_claim_events (claim_id, is_holdout) values ('scored', 0), ('holdout', 1), ('clean', 0);
+        insert into stg_gate_decisions (claim_id, gate_route) values
+            ('scored', 'ambiguous'), ('holdout', 'hard_fail'), ('clean', 'pass');
+        insert into stg_llm_scoring_results (claim_id, score_id, recommended_action) values ('scored', 's', 'auto_correct');
+        insert into ACTION_LOG values ('a1', 'scored', 'escalate', '2026-01-01'), ('a2', 'scored', 'flag', '2026-01-02');
+    """)
+    con.row_factory = sqlite3.Row
+    rows = {r["claim_id"]: r for r in con.execute(sql)}
+    assert len(rows) == 3
+    assert {k: r["final_action"] for k, r in rows.items()} == {"scored": "flag", "holdout": "pass", "clean": "pass"}
+    assert rows["scored"]["recommended_action"] == "auto_correct"

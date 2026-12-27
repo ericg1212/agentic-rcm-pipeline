@@ -95,6 +95,8 @@ def test_holdout_assignment_deterministic_across_instances():
     g2 = ClaimGenerator(holdout_fraction=0.10, seed=999)
     for npi in SEED_NPIS:
         assert g1._assign_holdout(str(npi)) == g2._assign_holdout(str(npi))
+    unknown = "9999999999"  # not in the seed roster
+    assert g1._assign_holdout(unknown) == g2._assign_holdout(unknown)
 
 
 def test_holdout_roster_hits_exact_fraction():
@@ -106,9 +108,14 @@ def test_holdout_roster_zero_fraction_empty():
     assert _holdout_roster(SEED_NPIS, 0.0) == frozenset()
 
 
-def test_unknown_npi_assignment_is_deterministic(generator):
-    npi = "9999999999"  # not in the seed roster
-    assert generator._assign_holdout(npi) == generator._assign_holdout(npi)
+def test_same_seed_repeats_the_same_claims_and_ids():
+    def batch(seed):
+        g = ClaimGenerator(seed=seed)
+        return [{**g.generate_one().to_dict(), "event_time": 0} for _ in range(50)]
+
+    assert batch(42) == batch(42)
+    ids = [c["claim_id"] for c in batch(42) + batch(43) + batch(None) + batch(None)]
+    assert len(set(ids)) == 200  # no seed means new IDs every run
 
 
 def test_claim_unit_mode_still_supported():

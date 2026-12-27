@@ -607,7 +607,7 @@ class ClaimScorer:
                     },
                     "recommended_action": {
                         "type": "string",
-                        "enum": list(VALID_ACTIONS),
+                        "enum": sorted(VALID_ACTIONS),  # fixed order, so every run sends the same prompt
                         "description": "Routing action: auto_correct | flag | hold | escalate",
                     },
                     "rationale": {

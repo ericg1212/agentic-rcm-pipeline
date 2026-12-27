@@ -58,6 +58,8 @@ class TestExtractFeatures:
         outcomes = _make_outcomes(10)
         features = _extract_features(outcomes)
         assert features.shape == (10, 4)
+        # Fixed numbers: the same denial must land in the same place on every run
+        assert features[0].tolist() == [887.0, 433.0, 831.0, 75.0]
 
     def test_all_feature_values_finite(self):
         import numpy as np

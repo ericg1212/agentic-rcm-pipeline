@@ -49,16 +49,32 @@ def test_loader_rows_satisfy_the_ddl_constraints(rows):
         for column in columns:
             definition = ddl[table][column]
             limit = re.match(r"VARCHAR\((\d+)\)", definition)
+            number = re.match(r"NUMBER\((\d+),\s*(\d+)\)", definition)
             for row in rows[table]:
                 value = row.get(column)
                 if value is None and "NOT NULL" in definition:
                     problems.add(f"{table}.{column} is null")
                 if limit and value is not None and len(str(value)) > int(limit.group(1)):
                     problems.add(f"{table}.{column} longer than {limit.group(1)}")
+                if number and value is not None:
+                    whole_digits = int(number.group(1)) - int(number.group(2))
+                    if abs(float(value)) >= 10 ** whole_digits:
+                        problems.add(f"{table}.{column} out of range for {number.group(0)}")
     assert not problems, sorted(problems)
 
 
 def test_load_merges_on_the_key_so_reruns_do_not_duplicate(rows):
+    # A crash can replay a claim, which audits it twice under two random action IDs
+    gate = NCCIGate()
+    gate.load()
+    claims, actions, outcomes = sample_payloads(gate, n=100)
+    replayed = [{**a, "ACTION_ID": f"replay-{i}"} for i, a in enumerate(actions) if "ACTION_ID" in a]
+    again = build_rows(claims, actions + replayed, outcomes, gate)
+    assert replayed and len({r["ACTION_ID"] for r in again["ACTION_LOG"]}) == len(actions)
+    once = build_rows(claims, actions, outcomes, gate)
+    for table in TABLES:
+        assert {r[KEYS[table]] for r in once[table]} == {r[KEYS[table]] for r in again[table]}, table
+
     sent: list[str] = []
 
     class Cursor:

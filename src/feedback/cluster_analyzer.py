@@ -23,6 +23,7 @@ patterns by definition have unknown count — DBSCAN discovers it.
 """
 from __future__ import annotations
 
+import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -74,6 +75,11 @@ class DenialClusterRecord:
         }
 
 
+def _stable_bucket(text: str) -> int:
+    """Same text, same number in every process. Python's own hash() changes on each start."""
+    return int(hashlib.sha256(text.encode("utf-8")).hexdigest(), 16) % 1000
+
+
 def _extract_features(outcomes: list[dict]) -> np.ndarray:
     """
     Build feature matrix for DBSCAN clustering.
@@ -90,9 +96,9 @@ def _extract_features(outcomes: list[dict]) -> np.ndarray:
         risk_score = float(o.get("risk_score", 50))
 
         # Hash string fields to a stable integer in [0, 999]
-        payer_feat = abs(hash(payer_id)) % 1000
-        carc_feat = abs(hash(carc)) % 1000
-        hcpcs_feat = abs(hash(hcpcs)) % 1000
+        payer_feat = _stable_bucket(payer_id)
+        carc_feat = _stable_bucket(carc)
+        hcpcs_feat = _stable_bucket(hcpcs)
 
         rows.append([payer_feat, carc_feat, hcpcs_feat, risk_score])
 
