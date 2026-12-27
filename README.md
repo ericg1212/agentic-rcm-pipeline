@@ -7,7 +7,7 @@
 | | |
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
-| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); Claude tool-use takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift. |
+| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); Claude tool-use takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live in July 2026; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift (none claimed yet). |
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 324 tests · CI + CodeQL green · `make install && make test` |
 
@@ -47,19 +47,19 @@ flowchart TB
 
 ### How it works
 
-**Cleared stops claim denials before submission instead of explaining them afterward.** Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 87% of gated claims without a model call at a 35% injected violation rate, and 96% at 10% (reproduce with `python -m scripts.measure_gate_share`; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every action — auto-correct, flag, or escalate — cites the governing rule in an audit log, and auto-correct must pass a 3-condition gate (model recommends auto-correct, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: 1.19¢ per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm measures the lift. 324 tests, CI green.
+**Cleared is built to catch likely claim denials before submission instead of explaining them afterward.** It has been tested on generated claims, not real payer results. Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 87% of gated claims without a model call at a 35% injected violation rate, and 96% at 10% (reproduce with `python -m scripts.measure_gate_share`; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Every model-scored action is written to an audit log with its reason, and auto-correct must pass a 3-condition gate (model recommends auto-correct, model confidence ≥ 0.92, charge ≤ $500). Measured live on 300 claims: 1.19¢ per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm is built to measure lift, but it currently covers only 2 generated providers, too few to support a result. 324 tests, CI green.
 
 
 ## Cost of Intelligence
 
-Live-measured on 300 claims against the production API path (claude-sonnet-5):
+Measured on 300 generated claims against the live API on July 15, 2026 (claude-sonnet-5, introductory pricing). All 300 went to the model, including claims the rules gate would normally resolve:
 
 | Metric | Value |
 |---|---|
 | API cost per claim scored | **1.19¢** (mean, live — includes prompt-cache read/write accounting) |
 | Latency | **p50 11.6s / p95 16.7s** (2–3 policy-lookup tool calls per claim) |
 | Prompt cache hit rate | **100%** (1.95M tokens served from cache at 0.10× the input rate) |
-| Fallback rate | **2.3%** (0 schema violations under strict tool use) |
+| Fallback rate | **2.3%** (7 of 300; 0 schema violations under strict tool use). A stricter check added July 20 rejects high-risk scores with no denial code; in a follow-up of 18 claims, 6 fell back to rules (33%). The 300-claim run has not been repeated since |
 | Assumed denial value (break-even input) | **$150** |
 | API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (assumed denial value $150 ÷ 1.19¢ per claim). Modeled, not realized: API cost only, on generated test claims. |
 | LLM touch rate | **~12-15%** of claims: ambiguous cases plus high-value rule failures |
@@ -76,15 +76,15 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - Compacted `rules.control` topic for rule-edition changes; the sensor publishes to it (hot reload is on the roadmap)
 - At-least-once delivery with in-process dedup on claim ID plus contents (not kept across restarts); poison messages dead-letter with their raw bytes and never wedge a partition
 - 10% holdout arm randomized at the provider level — deterministic NPI ranking, stable across restarts and replays
-- Warehouse: Snowflake RAW table definitions and an idempotent `MERGE` loader from the topics (`make warehouse-snowflake`); dbt builds 4 staging views and 4 marts with 43 data tests, run in CI on DuckDB
+- Warehouse: Snowflake RAW table definitions and an idempotent `MERGE` loader from the topics (`make warehouse-snowflake`); dbt builds 4 staging views and 4 marts with 43 data tests. CI builds them on DuckDB, not Snowflake
 
 **LLM Scoring**
 - 6-tool LLM loop (NCCI edit lookup, LCD policy, modifier check, payer history, payer rules, PA pre-check) with strict tool schemas, bounded retry, and a deterministic fallback
 - `PayerRuleGraph` in-memory LCD/NCD cache loaded from the seed policy file: sub-10ms rule retrieval, with ingestion functions for CMS LCD and NCD refresh
 - PA pre-check surfaces prior-auth risk (CARC CO-197) at point of scoring, governed by CMS-0057-F
 - CARC enum enforced at the schema boundary — hallucinated denial codes rejected before scoring
-- Noise-injection eval proves LLM lift live: 18/18 wrong-diagnosis claims that passed the deterministic gate (diagnosis-blind by design) were recovered by the live model via LCD policy lookup — 100% recovery, measured live
-- LLM-as-Judge eval harness: 300 scoring outputs graded against a 5-criterion rubric by an independent judge (Haiku via Batch API) that sees deterministically fetched rule context, never the scorer's reasoning chain — 96% pass on rule application and on actionable guidance; the stricter all-five bar (60%) pinpoints CARC selection as the next improvement; judge validated at 94.4% agreement with a Sonnet spot-check sample ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md))
+- Noise-injection eval: the live model caught 18 of 18 planted wrong-diagnosis claims that the deterministic gate passes by design (it does not see diagnoses). A small planted test, after fixing two bad test cases (first run: 17 of 19)
+- LLM-as-Judge eval harness: 300 scoring outputs graded against a 5-criterion rubric by an independent judge (Haiku via Batch API) that sees deterministically fetched rule context, never the scorer's reasoning chain — 96% pass on rule application and on actionable guidance, 75% on action consistency and 67% on denial-code choice; 60% pass all five. The judge agreed with a Sonnet spot-check 94.4% of the time (30 claims) ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md))
 - dbt staging + `fct_claim_risk_scores` mart, keyed by holdout / intervention / deterministic cohort
 
 **Action & Safety**
@@ -92,8 +92,8 @@ Every scored claim logs its token usage and cost — the numbers above come from
 - Auto-correct requires all three: LLM-recommended + model confidence ≥ 0.92 + charge ≤ $500 — chosen to limit False Claims Act exposure
 - `CalibrationMonitor` (Platt scaling + ECE) checks over- and under-confidence offline, and dbt publishes the calibration curve; routing keeps raw confidence until real labeled outcomes exist
 - Scoring-result validation suite — score bounds, CARC membership, and action enum checks, with Great Expectations batch expectations and an inline fallback; unit-tested
-- Append-only audit trail by design: every action cites its governing rule; every scored claim records model and prompt version; escalations carry the full LLM rationale for human sign-off
-- Distributed kill-switch on a compacted control topic — activate anywhere, every replica degrades to flag-only within seconds
+- Append-only audit trail by design: every scored claim records model and prompt version; escalations carry the full LLM rationale for human sign-off
+- Distributed kill-switch on a compacted control topic — activate anywhere, and every replica that reads the topic drops to flag-only
 
 **Feedback & Measurement**
 - `adjudications.outcomes` consumer closes the pre-submission → payer → outcome loop, every outcome keyed by arm; a payer responder feeds it
@@ -113,10 +113,10 @@ Every scored claim logs its token usage and cost — the numbers above come from
 | **Generated claims over DE-SynPUF / Synthea** | No public dataset carries claim-level denial codes, so the generator composes claims from rule seeds and Medicare-modeled weights | [ADR-002](docs/adrs/ADR-002-data-ground-truth.md) |
 | **Deterministic gate in front of the LLM** | Rules answer in under 0.01 ms (p99) and keep most claims off the model path; ambiguous and high-value claims go to it asynchronously over Kafka (p50 11.6s / p95 16.7s for 2–3 tool calls per claim) | [ADR-003](docs/adrs/ADR-003-latency-llm-gate.md) |
 | **Confidence-gated autonomy: 3-condition gate** | Model recommendation, confidence floor and dollar ceiling limit False Claims Act exposure; every correction also cites its rule; Platt calibration is the planned next step | [ADR-004](docs/adrs/ADR-004-confidence-gated-autonomy.md) |
-| **Feedback & measurement: drift windows + provider-level holdout** | 50-outcome windows catch real drift without noise; cluster randomization keeps the control arm uncontaminated | [ADR-005](docs/adrs/ADR-005-feedback-and-measurement.md) |
+| **Feedback & measurement: drift windows + provider-level holdout** | 50-outcome windows with a significance test limit false alarms; assigning whole providers limits spillover between arms (2 holdout providers today) | [ADR-005](docs/adrs/ADR-005-feedback-and-measurement.md) |
 | **Payer rule intelligence: versioned table + cache, PA in the tool loop** | Versioned storage for the audit trail, in-memory serving for the hot path, one LLM call for one complete risk picture | [ADR-006](docs/adrs/ADR-006-payer-rule-intelligence.md) |
 | **Delivery & control plane: at-least-once + compacted kill-switch topic** | A crash can replay a claim, so readers de-duplicate the audit topic; the single-lever guarantee survives horizontal scaling | [ADR-007](docs/adrs/ADR-007-delivery-and-control-plane.md) |
-| **Live evaluation & LLM-as-Judge: measured numbers + independent rubric grading** | Every published metric is live-measured; the judge grades against ground-truth rule context, and the judge itself is validated by a stronger-model agreement sample | [ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md) |
+| **Live evaluation & LLM-as-Judge: measured numbers + independent rubric grading** | Model cost, latency and quality figures come from a live run; the judge grades against ground-truth rule context, and the judge itself is validated by a stronger-model agreement sample | [ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md) |
 
 ---
 
@@ -199,7 +199,7 @@ Download real NCCI quarterly CSVs from CMS and place in `data/ncci/`. Seed files
 
 ---
 
-**Part of a three-project series:** [Cleared](https://github.com/ericg1212/agentic-rcm-pipeline) stops denials before submission · [Denied](https://github.com/ericg1212/healthcare-claims-pipeline) shows why claims get denied, from CMS data · [Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline) governs the AI that touches the records.
+**Part of a three-project series:** [Cleared](https://github.com/ericg1212/agentic-rcm-pipeline) is built to catch likely denials before submission · [Denied](https://github.com/ericg1212/healthcare-claims-pipeline) shows why claims get denied, from CMS data · [Trust but Verify](https://github.com/ericg1212/ai-healthcare-pipeline) governs the AI that touches the records.
 
 > **License notice:** Source-available for review and evaluation only. Copyright © 2026 Eric Grynspan — all rights reserved. No use, copying, modification, redistribution, or inclusion in AI/ML training datasets without written permission. See [LICENSE](LICENSE).
 
