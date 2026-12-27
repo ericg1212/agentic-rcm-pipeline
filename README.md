@@ -20,39 +20,35 @@
 > **End to end:** `claims.raw` → rules gate → `claims.scored` → LLM scorer → action router → audit record on `claims.actions` (`make consumer`, `make scorer`). A payer responder publishes adjudications (`make payer`); the outcome consumer compares arms, watches for drift and trips the shared kill switch (`make outcomes`); the loader rebuilds the warehouse and dbt models it (`make warehouse dbt-build`). Real 835 remittance files are not public, so the responder stands in for the payer with denial odds that ignore the study arm: it exercises the measurement path and is not evidence of payer behavior. Every model-scored claim gets an audit record; passes and low-value hard fails are handled by the gate.
 
 ```mermaid
-%%{init: {"theme":"base","flowchart":{"curve":"basis","nodeSpacing":18,"rankSpacing":30,"wrappingWidth":360,"padding":8,"diagramPadding":6,"subGraphTitleMargin":{"top":6,"bottom":14}},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
+%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":28,"rankSpacing":34,"padding":12,"wrappingWidth":320,"subGraphTitleMargin":{"top":6,"bottom":10}},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","primaryTextColor":"#E8EEF6","textColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#0F1B2D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#9FB3CC"}}}%%
 flowchart TB
-    classDef src fill:#16263D,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
-    classDef proc fill:#16263D,stroke:#009E73,stroke-width:2px,color:#E8EEF6
-    classDef gate fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
-    classDef hero fill:#E69F00,stroke:#E69F00,stroke-width:2px,color:#0F1B2D
-    classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
-    classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
+    classDef step fill:#1B2D47,stroke:#4A6385,stroke-width:1px,color:#E8EEF6
+    classDef gate fill:#1B2D47,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
+    classDef key fill:#E69F00,stroke:#E69F00,color:#0F1B2D
+    classDef result fill:#1B2D47,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
 
-    G["Claim generator<br/>35% injected violations"] --> K["Kafka · claims.raw"]
-    K --> HO{{"10% holdout, by provider<br/>control arm to measure lift"}}
-    K -->|bad schema| DLQ["Dead-letter topic<br/>raw bytes kept"]
-    HO -->|other 90%| N["<b>Rules gate: 87% need no AI call</b><br/>procedure-pair + unit-limit edits<br/>p99 under 0.01 ms"]
-    N -->|13% ambiguous or over $300| LLM["Claude tool-use<br/>6 tools, strict schemas<br/>1.5¢ per claim"]
-    N -->|22% fail, $300 or less| RF["Flagged by rule<br/>no AI call"]
-    LLM --> AR{{"Action router<br/>auto-correct needs all three:<br/>model recommends it<br/>confidence 0.92 or higher<br/>charge $500 or less"}}
+    subgraph S1["1 · STREAM · Kafka"]
+        direction LR
+        A["Claim generator<br/>35% injected violations"] --> B[("claims.raw")] --> H{{"10% holdout<br/>control arm, skips stage 2"}}
+    end
+    subgraph S2["2 · DECIDE"]
+        direction LR
+        K["<b>Rules gate</b><br/>87% need no AI call"] -->|13%| C["Claude tool-use<br/>6 tools, 1.5¢ per claim"] --> R{{"Action router<br/>auto-correct needs 3 of 3"}}
+    end
+    subgraph S3["3 · ACT"]
+        direction LR
+        P["<b>Submit</b><br/>passed or corrected"] ~~~ Q["<b>Human review</b><br/>escalations drafted"] ~~~ L[("<b>Audit trail</b><br/>claims.actions")]
+    end
+    subgraph S4["4 · LEARN"]
+        direction LR
+        O["Payer outcomes<br/>835 stand-in"] --> M{{"Drift + lift monitor<br/>kill switch: stage 2 flags only"}} ~~~ W["Snowflake + dbt<br/>4 marts"]
+    end
+    S1 --> S2 --> S3 --> S4
 
-    N -->|65% pass| CLR["Cleared to submit"]
-    HO -->|holdout| CLR
-    AR -->|pass or auto-correct| CLR
-    AR -->|flag or escalate| HQ["Human review<br/>escalations arrive drafted"]
-    RF & AR --> AUD["Kafka · claims.actions<br/>append-only audit trail"]
-
-    AUD -.-> WH["Snowflake + dbt<br/>4 marts, 43 data tests"]
-    K -.-> PAY["Payer responder<br/>answers every claim, both arms<br/>stands in for 835 remits"]
-    PAY ----> FB{{"Lift by arm + drift monitor"}}
-    FB -.->|drift trips the kill switch:<br/>flag-only mode| AR
-
-    class G,K src
-    class LLM,RF,DLQ,PAY,WH proc
-    class HO,AR,FB gate
-    class N hero
-    class CLR,HQ,AUD out
+    class A,B,C,O,W step
+    class H,R,M gate
+    class K key
+    class P,Q,L result
 ```
 
 ### How it works
