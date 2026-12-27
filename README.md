@@ -29,20 +29,18 @@ flowchart TB
     classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
     G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Rules gate</b><br/>87% need no AI call"]
-    N -->|"65% pass"| CLR["Cleared<br/>to submit"]
-    N -->|"13% to AI"| LLM["Claude tool-use<br/>6 tools · 1.5¢ per claim"]
-    N -->|"22% flagged"| HQ["Human<br/>review"]
-    LLM --> AR{{"<b>Action router</b><br/>first match wins<br/>1. Kill switch on: flag<br/>2. High risk: escalate<br/>3. Anything else: flag"}}
-    CLR -.-> WH[("<b>Snowflake + dbt</b><br/>every claim, decision and outcome<br/>4 marts")]
-    AR -.->|"audit trail"| WH
-    AR -->|"flag or escalate"| HQ
-    HQ -.-> WH
+    N -->|"65%"| P["Pass<br/>no rule broken"]
+    N -->|"13%"| L["Claude, 6 tools<br/>1.5¢ per claim"]
+    N -->|"22%"| F["Rule failure<br/>$300 or less"]
+    P --> CLR["Cleared<br/>to submit"]
+    L --> AR["Human review<br/>flagged or escalated"]
+    F --> FL["Flagged<br/>rule cited"]
+    CLR & AR & FL --> WH[("<b>Snowflake + dbt</b><br/>every claim, decision and outcome")]
 
     class G,K src
-    class LLM,WH proc
-    class AR gate
+    class P,L,F,WH proc
     class N key
-    class CLR,HQ out
+    class CLR,AR,FL out
 ```
 
 ### How it works
