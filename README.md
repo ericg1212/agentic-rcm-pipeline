@@ -20,31 +20,29 @@
 > **End to end:** `claims.raw` → rules gate → `claims.scored` → LLM scorer → action router → audit record on `claims.actions` (`make consumer`, `make scorer`). A payer responder publishes adjudications (`make payer`); the outcome consumer compares arms, watches for drift and trips the shared kill switch (`make outcomes`); the loader rebuilds the warehouse and dbt models it (`make warehouse dbt-build`). Real 835 remittance files are not public, so the responder stands in for the payer with denial odds that ignore the study arm: it exercises the measurement path and is not evidence of payer behavior. Every model-scored claim gets an audit record; passes and low-value hard fails are handled by the gate.
 
 ```mermaid
-%%{init: {"theme":"base","flowchart":{"curve":"basis","nodeSpacing":18,"rankSpacing":24,"padding":6,"diagramPadding":4},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
+%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":22,"rankSpacing":30,"padding":8,"diagramPadding":4,"wrappingWidth":300},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
 flowchart TB
     classDef src fill:#16263D,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
     classDef proc fill:#16263D,stroke:#009E73,stroke-width:2px,color:#E8EEF6
-    classDef ai fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
+    classDef gate fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
+    classDef key fill:#E69F00,stroke:#E69F00,stroke-width:2px,color:#0F1B2D
     classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
-    G["Claim generator<br/>35% dirty mix"] --> K[("Kafka<br/>claims.raw")] --> N{"NCCI-style gate<br/>sub-ms rules"}
-    N -->|"passes rules"| CLR["Clearinghouse"]
-    N -->|schema error| DLQ["DLQ<br/>quarantine"]
-    N -->|ambiguous / high-value| LLM["Claude tool-use<br/>payer rules LCD / NCD"]
-    N -->|hard fail| AR{"Action router<br/>10% holdout"}
-    LLM --> AR
-    AR -->|pass / auto-correct| CLR
-    AR -->|escalate| HQ["Human queue"]
-    AR -.-> AUDIT[("Audit log<br/>rule cited")]
-    CLR --> AO[("Payer outcomes<br/>835 / ERA")] --> FB["Drift monitor<br/>kill-switch"]
-    FB -.->|drift breach| AR
-    AO -.-> WH[("Snowflake + dbt")]
+    G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Rules gate</b><br/>87% need no AI call"]
+    N -->|65% pass| CLR["Cleared<br/>to submit"]
+    N -->|13% to AI| LLM["Claude tool-use<br/>6 tools · 1.5¢ per claim"]
+    N -->|22% flagged| HQ["Human<br/>review"]
+    LLM --> AR{{"Action router<br/>auto-correct needs 3 of 3<br/>drift trips a kill switch"}}
+    AR -->|pass or fix| CLR
+    AR -->|every decision| AUD[("Audit trail<br/>claims.actions")]
+    AR -->|flag or escalate| HQ
+    AUD --> WH[("Snowflake + dbt<br/>4 marts")]
 
     class G,K src
-    class N,DLQ proc
-    class LLM ai
-    class AR,CLR,HQ,AUDIT out
-    class AO,FB,WH orch
+    class LLM,WH proc
+    class AR gate
+    class N key
+    class CLR,HQ,AUD out
 ```
 
 ### How it works
