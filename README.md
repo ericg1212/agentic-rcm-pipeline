@@ -29,13 +29,13 @@ flowchart TB
     classDef out fill:#16263D,stroke:#B56B4C,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
     G["Claim generator<br/>20% injected errors"] --> K[("Kafka<br/>claims.raw")]
-    K -.-> DLQ["Dead letter queue<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;retry or quarantine&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
-    K --> CON["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Python consumer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br/>reads each claim"]
-    K -.-> HO["10% holdout<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;to measure lift&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
-    CON --> N["<b>Python rules gate</b><br/>&nbsp;&nbsp;&nbsp;&nbsp;93% need no AI call&nbsp;&nbsp;&nbsp;&nbsp;"]
-    N --> P["<b>80% pass</b><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;cleared to submit&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+    K -.-> DLQ["Dead letter queue<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;retry or quarantine&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&zwnj;"]
+    K --> CON["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Python consumer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&zwnj;<br/>reads each claim"]
+    K -.-> HO["10% holdout<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;to measure lift&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&zwnj;"]
+    CON --> N["<b>Python rules gate</b><br/>&nbsp;&nbsp;&nbsp;&nbsp;93% need no AI call&nbsp;&nbsp;&nbsp;&nbsp;&zwnj;"]
+    N --> P["<b>80% pass</b><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;cleared to submit&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&zwnj;"]
     N --> L["<b>7% need judgment</b><br/>AI drafts, person decides"]
-    N --> X["&nbsp;&nbsp;&nbsp;<b>13% caught by rules</b>&nbsp;&nbsp;&nbsp;<br/>flagged, $300 or less"]
+    N --> X["&nbsp;&nbsp;&nbsp;&zwnj;<b>13% caught by rules</b>&nbsp;&nbsp;&nbsp;&zwnj;<br/>flagged, $300 or less"]
     P & L & X --> WH[("<b>dbt + Dagster</b><br/>every claim, decision and outcome")]
     class G,K src
     class DLQ,HO orch
