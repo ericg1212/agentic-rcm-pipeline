@@ -110,7 +110,7 @@ class GeneratorConfig:
     POISSON_LAMBDA = float(os.getenv("POISSON_LAMBDA", "10"))
     NCCI_EDIT_VERSION = os.getenv("NCCI_EDIT_VERSION", "2026Q3")
     # Fraction of generated claims that contain deliberate NCCI violations (for eval)
-    DIRTY_CLAIM_FRACTION = float(os.getenv("DIRTY_CLAIM_FRACTION", "0.35"))
+    DIRTY_CLAIM_FRACTION = float(os.getenv("DIRTY_CLAIM_FRACTION", "0.20"))
 
 
 class DataConfig:
