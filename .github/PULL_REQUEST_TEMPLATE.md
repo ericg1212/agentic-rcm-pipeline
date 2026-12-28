@@ -10,7 +10,7 @@
 
 ## Layer affected
 - [ ] L1 — Kafka / Generator / NCCI Gate
-- [ ] L2 — Claude API / Reasoning
+- [ ] L2 — LLM / Reasoning
 - [ ] L3 — Action / Autonomy
 - [ ] L4 — Feedback Loop / GE
 - [ ] Snowflake / dbt

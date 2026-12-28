@@ -19,7 +19,7 @@ models:
               min_value: 0
 
   - name: stg_llm_scoring_results
-    description: "Normalized LLM scoring results. One row per Claude API call."
+    description: "Normalized LLM scoring results. One row per LLM call."
     columns:
       - name: score_id
         tests: [unique, not_null]

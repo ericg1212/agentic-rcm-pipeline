@@ -39,7 +39,7 @@ EM_CODE_PREFIXES: frozenset[str] = frozenset(["992", "993", "994", "995", "996",
 
 class ToolRegistry:
     """
-    Executes tool calls from the Claude reasoning model.
+    Executes tool calls from the reasoning model.
 
     Injected into ClaimScorer. Holds a reference to the already-loaded
     NCCIGate so lookup_ncci_edit uses the same in-memory PTP/MUE tables.

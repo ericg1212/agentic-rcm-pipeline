@@ -8,7 +8,7 @@
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
 | **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); an AI model takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live in July 2026; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift (none claimed yet). |
-| **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
+| **Stack** | Kafka (KRaft) · Python · LLM tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 324 tests · CI + CodeQL green · `make install && make test` |
 
 **By [Eric B. Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)

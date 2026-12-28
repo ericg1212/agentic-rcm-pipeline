@@ -1,12 +1,12 @@
 ﻿# Copyright (c) 2026 Eric Grynspan. All rights reserved.
 """
-Layer 2 — Claude API reasoning core.
+Layer 2 — LLM reasoning core.
 
 Agentic tool-use pattern (what rules alone cannot do):
   1. Build claim + gate context message
-  2. Claude calls lookup tools to retrieve policy context (optional)
+  2. The model calls lookup tools to retrieve policy context (optional)
   3. We execute each tool call and return results
-  4. Claude calls submit_scoring_decision (forced structured output via tool schema)
+  4. The model calls submit_scoring_decision (forced structured output via tool schema)
   5. We validate the output: risk_score bounds, CARC enum, action enum
   6. On any validation failure: deterministic fallback from gate decision + dead-letter
 
@@ -155,7 +155,7 @@ def _compute_input_hash(claim: dict, gate: GateDecision) -> str:
 
 class ClaimScorer:
     """
-    Scores a single claim using the Claude API agentic tool-use pattern.
+    Scores a single claim using the LLM agentic tool-use pattern.
 
     Construct once per process (client + CARC enum loaded at init).
     Pass the already-loaded NCCIGate instance from the consumer.
