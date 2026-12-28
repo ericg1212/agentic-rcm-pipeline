@@ -28,14 +28,14 @@ flowchart TB
     classDef key fill:#92631E,stroke:#92631E,stroke-width:2px,color:#FFFFFF
     classDef out fill:#16263D,stroke:#B56B4C,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
-    G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Rules gate</b><br/>87% need no AI call"]
+    G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Python rules gate</b><br/>87% need no AI call"]
     N -->|"65%"| P["Pass<br/>no rule broken"]
     N -->|"13%"| L["AI model, 6 tools<br/>1.5¢ per claim"]
     N -->|"22%"| F["Rule failure<br/>$300 or less"]
     P --> CLR["Cleared<br/>to submit"]
     L --> AR["Human review<br/>flagged or escalated"]
     F --> FL["Flagged<br/>rule cited"]
-    CLR & AR & FL --> WH[("<b>Snowflake + dbt</b><br/>every claim, decision and outcome")]
+    CLR & AR & FL --> WH[("<b>Snowflake + dbt + Dagster</b><br/>every claim, decision and outcome")]
 
     class G,K src
     class P,L,F,WH proc
