@@ -1,6 +1,6 @@
 # Cleared: Agentic RCM Prevention Pipeline
 
-[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-324%20passing-0072B2?style=flat-square&logo=pytest&logoColor=white) ![Cost per claim Claude gets](https://img.shields.io/badge/cost%2FClaude%20claim-1.5%C2%A2%20live-009E73?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.13-E69F00?style=flat-square&logo=python&logoColor=white) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-D55E00?style=flat-square&logo=apachekafka&logoColor=white) ![Rules gate](https://img.shields.io/badge/rules%20gate-p99%20%3C0.01%20ms-009E73?style=flat-square) ![Snowflake](https://img.shields.io/badge/Snowflake-warehouse-56B4E9?style=flat-square&logo=snowflake&logoColor=white) ![dbt](https://img.shields.io/badge/dbt-models-D55E00?style=flat-square&logo=dbt&logoColor=white) ![Dagster](https://img.shields.io/badge/Dagster-orchestration-CC79A7?style=flat-square)
+[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-324%20passing-2E6A96?style=flat-square&logo=pytest&logoColor=white) ![Cost per claim Claude gets](https://img.shields.io/badge/cost%2FClaude%20claim-1.5%C2%A2%20live-1E705C?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.13-92631E?style=flat-square&logo=python&logoColor=white) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-92631E?style=flat-square&logo=apachekafka&logoColor=white) ![Rules gate](https://img.shields.io/badge/rules%20gate-p99%20%3C0.01%20ms-1E705C?style=flat-square) ![Snowflake](https://img.shields.io/badge/Snowflake-warehouse-2E6A96?style=flat-square&logo=snowflake&logoColor=white) ![dbt](https://img.shields.io/badge/dbt-models-92631E?style=flat-square&logo=dbt&logoColor=white) ![Dagster](https://img.shields.io/badge/Dagster-orchestration-2E6A96?style=flat-square)
 
 ### At a glance
 
@@ -22,11 +22,11 @@
 ```mermaid
 %%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":22,"rankSpacing":30,"padding":8,"diagramPadding":4,"wrappingWidth":300},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
 flowchart TB
-    classDef src fill:#16263D,stroke:#56B4E9,stroke-width:2px,color:#E8EEF6
-    classDef proc fill:#16263D,stroke:#009E73,stroke-width:2px,color:#E8EEF6
-    classDef gate fill:#16263D,stroke:#E69F00,stroke-width:2px,color:#E8EEF6
-    classDef key fill:#E69F00,stroke:#E69F00,stroke-width:2px,color:#0F1B2D
-    classDef out fill:#16263D,stroke:#D55E00,stroke-width:2px,color:#E8EEF6
+    classDef src fill:#16263D,stroke:#4A8FC2,stroke-width:2px,color:#E8EEF6
+    classDef proc fill:#16263D,stroke:#34997C,stroke-width:2px,color:#E8EEF6
+    classDef gate fill:#16263D,stroke:#B9853A,stroke-width:2px,color:#E8EEF6
+    classDef key fill:#92631E,stroke:#92631E,stroke-width:2px,color:#FFFFFF
+    classDef out fill:#16263D,stroke:#B56B4C,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
     G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Rules gate</b><br/>87% need no AI call"]
     N -->|"65%"| P["Pass<br/>no rule broken"]
