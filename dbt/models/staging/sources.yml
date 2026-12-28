@@ -16,7 +16,7 @@ sources:
             tests: [not_null]
 
       - name: LLM_SCORING_RESULTS
-        description: "LLM audit log, append-only by design. Every Claude API call result."
+        description: "LLM audit log, append-only by design. Every LLM call result."
         columns:
           - name: SCORE_ID
             tests: [unique, not_null]

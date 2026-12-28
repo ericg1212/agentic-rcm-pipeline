@@ -250,7 +250,7 @@ def main() -> None:
     cc1.metric(
         "Avg Cost / Claim",
         f"${cost_stats.get('avg_cost_per_claim', 0):.4f}",
-        help="Claude API cost per scored claim (input + output tokens)",
+        help="LLM cost per scored claim (input + output tokens)",
     )
     cc2.metric(
         "Total Session Cost",

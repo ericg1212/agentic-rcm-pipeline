@@ -1,6 +1,6 @@
 ﻿# Copyright (c) 2026 Eric Grynspan. All rights reserved.
 """
-Layer 2 — System prompt and claim message builder for the Claude reasoning core.
+Layer 2 — System prompt and claim message builder for the LLM reasoning core.
 
 PROMPT_VERSION is stamped on every scoring result for full reproducibility:
   input_hash + model_id + prompt_version + code_version = reproducible output.
