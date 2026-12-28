@@ -51,7 +51,7 @@ flowchart TB
 
 ## Cost of Intelligence
 
-Measured on 300 generated claims against the live API on July 15, 2026 (claude-sonnet-5, introductory pricing). All 300 went to the model, including claims the rules gate would normally resolve:
+Measured on 300 generated claims against the live API on July 15, 2026 (introductory model pricing; exact model in [ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). All 300 went to the model, including claims the rules gate would normally resolve:
 
 | Metric | Value |
 |---|---|
@@ -125,7 +125,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 | Layer | Technology | Role |
 |---|---|---|
 | Streaming | Apache Kafka 3.8.0 (KRaft — no ZooKeeper) | Event-time claim interception, per-payer ordering; compacted control topics for kill-switch state (rule hot-swap planned) |
-| LLM | Anthropic API (`claude-sonnet-5`) · tool-use · strict schemas · prompt caching | 6-tool scoring loop for ambiguous and high-value claims behind the deterministic gate |
+| LLM | LLM API · tool-use · strict schemas · prompt caching | 6-tool scoring loop for ambiguous and high-value claims behind the deterministic gate |
 | Warehouse | Snowflake (DuckDB for local and CI runs) | RAW → STAGING → MART: audit rows, outcomes, payer rules, scoring results |
 | Transform | dbt | 4 staging views + 4 marts, 43 data tests, built in CI |
 | Quality | Great Expectations (batch checks, inline fallback) | Scoring-result validation suite — score bounds, CARC membership, action enum |
