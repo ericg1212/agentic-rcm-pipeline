@@ -7,20 +7,20 @@
 | | |
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
-| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); an AI model takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live in July 2026; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift (none claimed yet). |
+| **Result** | An NCCI-style rules gate resolves 93% of gated claims with no LLM call at 20% injected errors (87% in a 35% stress mix); an AI model takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live in July 2026; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift (none claimed yet). |
 | **Stack** | Kafka (KRaft) · Python · LLM tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 324 tests · CI + CodeQL green · `make install && make test` |
 
 **By [Eric B. Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
-![Cleared results: 87% of claims resolved by rules with no AI call at a 35% violation stress mix; 1.5 cents on average per claim sent to AI (1.19 cents across all 300 test claims); 324 automated tests; of every 100 claims, 65 pass the rules, 22 are caught by rules and 13 go to AI](docs/cleared_panel.png)
+![Cleared results: 93% of claims resolved by rules with no AI call at 20% injected errors; 1.5 cents on average per claim sent to AI (1.19 cents across all 300 test claims); 324 automated tests; of every 100 claims, 80 pass the rules, 13 are caught by rules and 7 go to AI](docs/cleared_panel.png)
 
 ## Architecture
 
 > **End to end:** `claims.raw` → rules gate → `claims.scored` → LLM scorer → action router → audit record on `claims.actions` (`make consumer`, `make scorer`). A payer responder publishes adjudications (`make payer`); the outcome consumer compares arms, watches for drift and trips the shared kill switch (`make outcomes`); the loader rebuilds the warehouse and dbt models it (`make warehouse dbt-build`). Real 835 remittance files are not public, so the responder stands in for the payer with denial odds that ignore the study arm: it exercises the measurement path and is not evidence of payer behavior. Every model-scored claim gets an audit record; passes and low-value hard fails are handled by the gate.
 
 ```mermaid
-%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":22,"rankSpacing":30,"padding":8,"diagramPadding":4,"wrappingWidth":300},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
+%%{init: {"theme":"base","fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","flowchart":{"curve":"linear","nodeSpacing":22,"rankSpacing":30,"padding":8,"diagramPadding":20,"wrappingWidth":300},"themeVariables":{"fontFamily":"Segoe UI, Helvetica, Arial, sans-serif","fontSize":"13px","textColor":"#E8EEF6","primaryTextColor":"#E8EEF6","lineColor":"#8FA3BF","edgeLabelBackground":"#16263D","clusterBkg":"#0F1B2D","clusterBorder":"#33475F","titleColor":"#E8EEF6"}}}%%
 flowchart TB
     classDef src fill:#16263D,stroke:#4A8FC2,stroke-width:2px,color:#E8EEF6
     classDef proc fill:#16263D,stroke:#34997C,stroke-width:2px,color:#E8EEF6
@@ -28,24 +28,25 @@ flowchart TB
     classDef key fill:#92631E,stroke:#92631E,stroke-width:2px,color:#FFFFFF
     classDef out fill:#16263D,stroke:#B56B4C,stroke-width:2px,color:#E8EEF6
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
-    G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Python rules gate</b><br/>87% need no AI call"]
-    N -->|"65%"| P["Pass<br/>no rule broken"]
-    N -->|"13%"| L["AI model, 6 tools<br/>1.5¢ per claim"]
-    N -->|"22%"| F["Rule failure<br/>$300 or less"]
-    P --> CLR["Cleared<br/>to submit"]
-    L --> AR["Human review<br/>flagged or escalated"]
-    F --> FL["Flagged<br/>rule cited"]
-    CLR & AR & FL --> WH[("<b>Snowflake + dbt + Dagster</b><br/>every claim, decision and outcome")]
-
+    G["Claim generator<br/>20% injected errors"] --> K[("Kafka<br/>claims.raw")]
+    K -.-> DLQ["Dead letter queue<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;retry or quarantine&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+    K --> CON["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Python consumer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br/>reads each claim"]
+    K -.-> HO["10% holdout<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;to measure lift&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+    CON --> N["<b>Python rules gate</b><br/>&nbsp;&nbsp;&nbsp;&nbsp;93% need no AI call&nbsp;&nbsp;&nbsp;&nbsp;"]
+    N --> P["<b>80% pass</b><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;cleared to submit&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"]
+    N --> L["<b>7% need judgment</b><br/>AI drafts, person decides"]
+    N --> X["&nbsp;&nbsp;&nbsp;<b>13% caught by rules</b>&nbsp;&nbsp;&nbsp;<br/>flagged, $300 or less"]
+    P & L & X --> WH[("<b>dbt + Dagster</b><br/>every claim, decision and outcome")]
     class G,K src
-    class P,L,F,WH proc
+    class DLQ,HO orch
     class N key
-    class CLR,AR,FL out
+    class P,L,X out
+    class WH,CON proc
 ```
 
 ### How it works
 
-**Cleared is built to catch likely claim denials before submission instead of explaining them afterward.** It has been tested on generated claims, not real payer results. Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 87% of gated claims without a model call at a 35% injected violation rate, and 96% at 10% (reproduce with `python -m scripts.measure_gate_share`; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. The model never submits or changes a claim: it does the lookup and writes the review draft, and a person decides. Every model-scored action is written to an audit log with its reason. Measured live on 300 claims: 1.19¢ per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm is built to measure lift, but it currently covers only 2 generated providers, too few to support a result. 324 tests, CI green.
+**Cleared is built to catch likely claim denials before submission instead of explaining them afterward.** It has been tested on generated claims, not real payer results. Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 93% of gated claims without a model call at a 20% injected error rate, 96% at 10% and 87% at a 35% stress mix (reproduce with `python -m scripts.measure_gate_share --dirty-fraction 0.20`; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~1%) and rule failures over $300 (~6%), and checks sample edit and coverage rules through tool calls. The model never submits or changes a claim: it does the lookup and writes the review draft, and a person decides. Every model-scored action is written to an audit log with its reason. Measured live on 300 claims: 1.19¢ per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm is built to measure lift, but it currently covers only 2 generated providers, too few to support a result. 324 tests, CI green.
 
 
 ## Cost of Intelligence
@@ -60,9 +61,9 @@ Measured on 300 generated claims against the live API on July 15, 2026 (claude-s
 | Fallback rate | **2.3%** (7 of 300; 0 schema violations under strict tool use). A stricter check added July 20 rejects high-risk scores with no denial code; in a follow-up of 18 claims, 6 fell back to rules (33%). The 300-claim run has not been repeated since |
 | Assumed denial value (break-even input) | **$150** |
 | API-cost break-even | **One prevented denial covers the API cost of ~12,600 scored claims** (assumed denial value $150 ÷ 1.19¢ per claim). Modeled, not realized: API cost only, on generated test claims. |
-| LLM touch rate | **~12-15%** of claims: ambiguous cases plus high-value rule failures |
+| LLM touch rate | **~7%** of claims at 20% injected errors (~13% in the 35% stress mix): ambiguous cases plus high-value rule failures |
 
-Every scored claim logs its token usage and cost — the numbers above come from the persisted results of the live validation run ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). The gate is the cost control: 87% of gated claims are resolved deterministically in the 35% stress mix, so model spend follows ambiguity and high-value failures.
+Every scored claim logs its token usage and cost — the numbers above come from the persisted results of the live validation run ([ADR-008](docs/adrs/ADR-008-live-evaluation-llm-judge.md)). The gate is the cost control: 93% of gated claims are resolved deterministically at 20% injected errors (87% in the 35% stress mix), so model spend follows ambiguity and high-value failures.
 
 ---
 
@@ -70,7 +71,7 @@ Every scored claim logs its token usage and cost — the numbers above come from
 
 **Streaming Ingestion & Deterministic Gate**
 - Live stochastic claim generator weighted by a seed table modeled on 2024 Medicare procedure frequencies (the loader accepts the CMS file)
-- NCCI-style procedure-pair and unit-limit gate resolves 87% of gated claims without a model call in a 35% violation stress mix; ambiguous cases and high-value failures go to the LLM
+- NCCI-style procedure-pair and unit-limit gate resolves 93% of gated claims without a model call at 20% injected errors (87% in a 35% stress mix); ambiguous cases and high-value failures go to the LLM
 - Compacted `rules.control` topic for rule-edition changes; the sensor publishes to it (hot reload is on the roadmap)
 - At-least-once delivery with in-process dedup on claim ID plus contents (not kept across restarts); poison messages dead-letter with their raw bytes and never wedge a partition
 - 10% holdout arm randomized at the provider level — deterministic NPI ranking, stable across restarts and replays
