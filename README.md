@@ -1,19 +1,19 @@
 # Cleared: Agentic RCM Prevention Pipeline
 
-[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-324%20passing-2E6A96?style=flat-square&logo=pytest&logoColor=white) ![Cost per claim Claude gets](https://img.shields.io/badge/cost%2FClaude%20claim-1.5%C2%A2%20live-1E705C?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.13-92631E?style=flat-square&logo=python&logoColor=white) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-92631E?style=flat-square&logo=apachekafka&logoColor=white) ![Rules gate](https://img.shields.io/badge/rules%20gate-p99%20%3C0.01%20ms-1E705C?style=flat-square) ![Snowflake](https://img.shields.io/badge/Snowflake-warehouse-2E6A96?style=flat-square&logo=snowflake&logoColor=white) ![dbt](https://img.shields.io/badge/dbt-models-92631E?style=flat-square&logo=dbt&logoColor=white) ![Dagster](https://img.shields.io/badge/Dagster-orchestration-2E6A96?style=flat-square)
+[![CI](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/ci.yml) [![CodeQL](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml/badge.svg)](https://github.com/ericg1212/agentic-rcm-pipeline/actions/workflows/codeql.yml) ![pytest](https://img.shields.io/badge/pytest-324%20passing-2E6A96?style=flat-square&logo=pytest&logoColor=white) ![Cost per claim sent to AI](https://img.shields.io/badge/cost%2FAI%20claim-1.5%C2%A2%20live-1E705C?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.13-92631E?style=flat-square&logo=python&logoColor=white) ![Kafka](https://img.shields.io/badge/Kafka-KRaft-92631E?style=flat-square&logo=apachekafka&logoColor=white) ![Rules gate](https://img.shields.io/badge/rules%20gate-p99%20%3C0.01%20ms-1E705C?style=flat-square) ![Snowflake](https://img.shields.io/badge/Snowflake-warehouse-2E6A96?style=flat-square&logo=snowflake&logoColor=white) ![dbt](https://img.shields.io/badge/dbt-models-92631E?style=flat-square&logo=dbt&logoColor=white) ![Dagster](https://img.shields.io/badge/Dagster-orchestration-2E6A96?style=flat-square)
 
 ### At a glance
 
 | | |
 |:--|:--|
 | **Problem** | Claims get denied after submission, and rework is slow and costly. |
-| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); Claude tool-use takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live in July 2026; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift (none claimed yet). |
+| **Result** | An NCCI-style rules gate resolves 87% of gated claims with no LLM call in a stress mix with 35% injected violations (96% at 10%); an AI model takes the ambiguous and high-value claims that need judgment, at about 1.5¢/claim (measured live in July 2026; 1.19¢ across all 300 test claims), with a 10% holdout arm built to measure lift (none claimed yet). |
 | **Stack** | Kafka (KRaft) · Python · Claude tool-use · Snowflake · dbt · Dagster |
 | **Verify** | 324 tests · CI + CodeQL green · `make install && make test` |
 
 **By [Eric B. Grynspan](https://www.linkedin.com/in/ericgrynspan/)** &nbsp;·&nbsp; [ericg1212.github.io](https://ericg1212.github.io/)
 
-![Cleared results: 87% of claims resolved by rules with no AI call at a 35% violation stress mix; 1.5 cents on average per claim routed to Claude (1.19 cents across all 300 test claims); 324 automated tests; of every 100 claims, 65 pass the rules, 22 are caught by rules and 13 go to Claude](docs/cleared_panel.png)
+![Cleared results: 87% of claims resolved by rules with no AI call at a 35% violation stress mix; 1.5 cents on average per claim sent to AI (1.19 cents across all 300 test claims); 324 automated tests; of every 100 claims, 65 pass the rules, 22 are caught by rules and 13 go to AI](docs/cleared_panel.png)
 
 ## Architecture
 
@@ -30,7 +30,7 @@ flowchart TB
     classDef orch fill:#16263D,stroke:#8FA3BF,stroke-width:1.5px,stroke-dasharray:4 3,color:#E8EEF6
     G["Claim generator<br/>35% injected violations"] --> K[("Kafka<br/>claims.raw")] --> N["<b>Rules gate</b><br/>87% need no AI call"]
     N -->|"65%"| P["Pass<br/>no rule broken"]
-    N -->|"13%"| L["Claude, 6 tools<br/>1.5¢ per claim"]
+    N -->|"13%"| L["AI model, 6 tools<br/>1.5¢ per claim"]
     N -->|"22%"| F["Rule failure<br/>$300 or less"]
     P --> CLR["Cleared<br/>to submit"]
     L --> AR["Human review<br/>flagged or escalated"]
@@ -45,7 +45,7 @@ flowchart TB
 
 ### How it works
 
-**Cleared is built to catch likely claim denials before submission instead of explaining them afterward.** It has been tested on generated claims, not real payer results. Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 87% of gated claims without a model call at a 35% injected violation rate, and 96% at 10% (reproduce with `python -m scripts.measure_gate_share`; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. Claude never submits or changes a claim: it does the lookup and writes the review draft, and a person decides. Every model-scored action is written to an audit log with its reason. Measured live on 300 claims: 1.19¢ per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm is built to measure lift, but it currently covers only 2 generated providers, too few to support a result. 324 tests, CI green.
+**Cleared is built to catch likely claim denials before submission instead of explaining them afterward.** It has been tested on generated claims, not real payer results. Claims stream through Kafka into a deterministic NCCI-style rules gate that resolves 87% of gated claims without a model call at a 35% injected violation rate, and 96% at 10% (reproduce with `python -m scripts.measure_gate_share`; rule check p99 under 0.01 ms). The model sees ambiguous modifier cases (~2%) and rule failures over $300 (~10%), and checks sample edit and coverage rules through tool calls. The model never submits or changes a claim: it does the lookup and writes the review draft, and a person decides. Every model-scored action is written to an audit log with its reason. Measured live on 300 claims: 1.19¢ per claim, p50 latency 11.6s, 0 schema violations. A 10% holdout control arm is built to measure lift, but it currently covers only 2 generated providers, too few to support a result. 324 tests, CI green.
 
 
 ## Cost of Intelligence
