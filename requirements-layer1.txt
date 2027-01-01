@@ -12,13 +12,13 @@
 
 # Streaming
 confluent-kafka[avro,schemaregistry]>=2.16.2
-fastavro>=1.13.1
+fastavro>=1.14.0
 
 # Data
-numpy>=2.5.5
+numpy>=2.6.0
 
 # Config
-python-dotenv>=1.2.4
+python-dotenv>=1.2.5
 
 # Utilities
 structlog>=26.1.0
