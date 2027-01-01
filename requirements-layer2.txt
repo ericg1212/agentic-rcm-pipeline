@@ -6,17 +6,17 @@
 
 # Streaming
 confluent-kafka[avro,schemaregistry]>=2.16.2
-fastavro>=1.13.1
+fastavro>=1.14.0
 
 # LLM — floor at 0.40.0 for stable tool_choice API; claude-sonnet-5 + strict tools verified on 0.84.0
-anthropic>=2.14.0
+anthropic>=2.25.0
 
 # Data
-numpy>=2.5.5
-pandas>=3.1.1
+numpy>=2.6.0
+pandas>=3.1.2
 
 # Config
-python-dotenv>=1.2.4
+python-dotenv>=1.2.5
 pydantic>=2.14.4
 
 # Utilities

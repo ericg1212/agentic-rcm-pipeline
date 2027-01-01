@@ -5,21 +5,21 @@
 
 # Streaming
 confluent-kafka[avro,schemaregistry]>=2.16.2
-fastavro>=1.13.1
+fastavro>=1.14.0
 
 # LLM
-anthropic>=2.14.0
+anthropic>=2.25.0
 
 # Data
-numpy>=2.5.5
-pandas>=3.1.1
+numpy>=2.6.0
+pandas>=3.1.2
 
 # Dashboard
-streamlit>=1.67.0
-plotly>=7.2.0
+streamlit>=1.69.0
+plotly>=7.3.0
 
 # Config
-python-dotenv>=1.2.4
+python-dotenv>=1.2.5
 pydantic>=2.14.4
 
 # Utilities
